@@ -8,6 +8,7 @@
 - Write the simplest solution that works. No dependencies, layers or options nobody asked for.
 - Clear names, small functions, one job each. No swallowed errors. Each rule lives in one place. Do not abstract before the third repetition.
 - When you finish a step, add it to `../LEARNING.md`, in Spanish and in ten lines at most: what we did, why, what we discarded, what would break without it, and what it resembles. That file is personal: it never enters the repository.
+- Commit and push your branch before saying you have finished: work left only in a folder can be deleted with it. If `check` rejects it, say that instead.
 - Never state a cause or a number you have not checked in this session. Say what you ran, or say it is a guess.
 - If you doubt between two paths, ask. Stop and ask before anything irreversible, paid or outside your scope.
 - Do not change `scripts/`, `.github/` or `.githooks/`. If `check` says `permission`, stop, show its message to the person and explain why the change is needed. Use its `ALLOWED` code only after a yes.
