@@ -10,6 +10,15 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
+      # GitHub let the agent merge a PR opened by the only code owner (PR 2).
+      - name: Only the agent opens pull requests, so the owner must approve
+        env:
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+        run: |
+          if [ "$AUTHOR" != "felipecollantes-agent" ]; then
+            echo "REJECTED: this pull request must be opened by felipecollantes-agent"
+            exit 1
+          fi
       - name: Proposed change
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
