@@ -38,6 +38,7 @@ jobs:
         working-directory: proposal
         env:
           BASE_REF: ${{ github.event.pull_request.base.sha }}
+          ALLOWED: ok-670824a78e5d
         run: |
           uv lock --check --refresh
           uv run --project . --locked ../guard/scripts/check.py
