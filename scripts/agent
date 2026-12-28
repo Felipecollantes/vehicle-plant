@@ -1,0 +1,22 @@
+#!/bin/sh
+# Usage: AGENT=claude ROLE=read scripts/agent FILE... > answer.txt
+# ROLE: read (default) or build (edits the current folder)
+# BUDGET_USD: stops at about this cost. Only Claude has the option.
+# MODEL: another model of the same vendor.
+# The only place that names a vendor. The rest of the method calls this.
+set -eu
+brief=$(cat "$@")
+# Through stdin: Linux refuses a single argument over 128 KB, and a diff can be longer.
+run() { printf '%s\n' "$brief" | "$@"; }
+cap="--max-budget-usd ${BUDGET_USD:-2} ${MODEL:+--model $MODEL}"
+case "${AGENT:?Set AGENT: claude or codex}:${ROLE:-read}" in
+  claude:read) run claude -p $cap --permission-mode dontAsk ;;
+  claude:build)
+    run claude -p $cap --permission-mode acceptEdits \
+      --allowedTools "Bash(uv run --locked scripts/check.py),Bash(uv run ruff format .),Bash(uv run python -m plant.contract),Bash(npm --prefix web run *),Read(//plan/**),Edit(//workspace/LEARNING.md)" ;;
+  codex:read) run codex exec ${MODEL:+--model $MODEL} --sandbox read-only - ;;
+  codex:build)
+    run codex --add-dir /workspace exec ${MODEL:+--model $MODEL} --sandbox workspace-write \
+      -c sandbox_workspace_write.network_access=true - ;;
+  *) echo "Unknown combination: $AGENT ${ROLE:-read}" >&2; exit 2 ;;
+esac
