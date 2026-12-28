@@ -17,8 +17,12 @@ class Vehicle:
     defects: tuple[Defect, ...] = ()
 
 
+def has_open_defect(vehicle: Vehicle) -> bool:
+    return any(defect.status == "open" for defect in vehicle.defects)
+
+
 def advance(vehicle: Vehicle) -> Vehicle:
-    if any(defect.status == "open" for defect in vehicle.defects):
+    if has_open_defect(vehicle):
         raise ValueError(f"{vehicle.number}: open defect")
     if vehicle.station >= LAST_STATION:
         raise ValueError(f"{vehicle.number}: already at the last station")
