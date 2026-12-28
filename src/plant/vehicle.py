@@ -1,0 +1,25 @@
+from dataclasses import dataclass, replace
+from typing import Literal
+
+LAST_STATION = 5
+
+
+@dataclass(frozen=True)
+class Defect:
+    description: str
+    status: Literal["open", "resolved"]
+
+
+@dataclass(frozen=True)
+class Vehicle:
+    number: str
+    station: int
+    defects: tuple[Defect, ...] = ()
+
+
+def advance(vehicle: Vehicle) -> Vehicle:
+    if any(defect.status == "open" for defect in vehicle.defects):
+        raise ValueError(f"{vehicle.number}: open defect")
+    if vehicle.station >= LAST_STATION:
+        raise ValueError(f"{vehicle.number}: already at the last station")
+    return replace(vehicle, station=vehicle.station + 1)

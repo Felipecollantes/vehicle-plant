@@ -1,0 +1,22 @@
+import pytest
+
+from plant.vehicle import Defect, Vehicle, advance
+
+
+def test_vehicle_without_defects_moves_to_next_station() -> None:
+    assert advance(Vehicle("V-001", station=2)).station == 3
+
+
+def test_vehicle_reaches_the_last_station() -> None:
+    assert advance(Vehicle("V-004", station=4)).station == 5
+
+
+def test_vehicle_with_open_defect_does_not_advance() -> None:
+    defect = Defect("Loose screw", status="open")
+    with pytest.raises(ValueError, match="open defect"):
+        advance(Vehicle("V-002", station=2, defects=(defect,)))
+
+
+def test_no_vehicle_goes_past_the_last_station() -> None:
+    with pytest.raises(ValueError, match="last station"):
+        advance(Vehicle("V-003", station=5))

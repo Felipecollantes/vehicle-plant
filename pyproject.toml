@@ -1,0 +1,31 @@
+[project]
+name = "plant"
+version = "0.1.0"
+requires-python = ">=3.14,<3.15"
+dependencies = []
+
+[dependency-groups]
+dev = ["pytest==9.2.0", "ruff==0.17.8", "ty==1.5.0"]
+
+[build-system]
+requires = ["uv_build>=0.14,<0.15"]
+build-backend = "uv_build"
+
+[tool.uv]
+exclude-newer = "7 days"
+add-bounds = "exact"
+
+[tool.ruff.lint]
+extend-select = [
+  "ANN", "B", "BLE", "C90", "I", "N", "PGH", "PLR0913", "PLR0915",
+  "PT011", "PT012", "RUF100", "S", "UP",
+]
+mccabe.max-complexity = 8
+pylint.max-statements = 30
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S101"]
+"scripts/*" = ["S603"]
+
+[tool.ty.terminal]
+error-on-warning = true
