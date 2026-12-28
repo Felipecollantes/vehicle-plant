@@ -23,3 +23,11 @@ def advance(vehicle: Vehicle) -> Vehicle:
     if vehicle.station >= LAST_STATION:
         raise ValueError(f"{vehicle.number}: already at the last station")
     return replace(vehicle, station=vehicle.station + 1)
+
+
+def resolve_defect(vehicle: Vehicle, position: int) -> Vehicle:
+    if not 0 <= position < len(vehicle.defects):
+        raise ValueError(f"{vehicle.number}: no defect at position {position}")
+    defects = list(vehicle.defects)
+    defects[position] = replace(defects[position], status="resolved")
+    return replace(vehicle, defects=tuple(defects))
