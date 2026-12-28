@@ -20,3 +20,7 @@ def test_vehicle_with_open_defect_does_not_advance() -> None:
 def test_no_vehicle_goes_past_the_last_station() -> None:
     with pytest.raises(ValueError, match="last station"):
         advance(Vehicle("V-003", station=5))
+
+
+def test_vehicle_leaves_the_first_station() -> None:
+    assert advance(Vehicle("V-005", station=1)).station == 2
