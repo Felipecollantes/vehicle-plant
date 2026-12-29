@@ -1,0 +1,14 @@
+name: vehicle-plant
+services:
+  db:
+    image: postgres:18.7
+    environment:
+      POSTGRES_PASSWORD: postgres # only for this computer: the port is not open to the network
+    ports: ["127.0.0.1:5432:5432"]
+    volumes: ["db:/var/lib/postgresql"]
+    healthcheck:
+      test: pg_isready -U postgres -h 127.0.0.1
+      interval: 2s
+      retries: 30
+volumes:
+  db:
