@@ -22,7 +22,7 @@ def advance(vehicle: Vehicle) -> Vehicle:
         raise ValueError(f"{vehicle.number}: open defect")
     if vehicle.station >= LAST_STATION:
         raise ValueError(f"{vehicle.number}: already at the last station")
-    return replace(vehicle, station=vehicle.station + 1)
+    return replace(vehicle, station=str(vehicle.station + 1))
 
 
 def resolve_defect(vehicle: Vehicle, position: int) -> Vehicle:
