@@ -10,9 +10,31 @@ Needs [uv](https://docs.astral.sh/uv/).
 uv sync
 ```
 
+## Start the database
+
+Needs Docker. It starts PostgreSQL on port 5432 of this computer and waits until it answers.
+
+```sh
+docker compose up -d --wait
+```
+
+Create or update the tables. This address is the local administrator of `compose.yaml`:
+
+```sh
+MIGRATION_DATABASE_URL=postgresql://postgres:postgres@localhost:5432/postgres uv run --locked alembic upgrade head
+```
+
+The migrations create the user `app` without a password. Give it one: the command asks for it twice and does not show it.
+
+```sh
+docker compose exec db psql -U postgres -c '\password app'
+```
+
 ## Check
 
-Needs uv, Git and a local `main` branch to compare with. It must say `ACCEPTED`.
+Needs uv, Git, a local `main` branch to compare with and the database running. It must say `ACCEPTED`.
+The tests create their own databases and delete them. They use the local administrator; for another
+server, set `TEST_DATABASE_URL`.
 
 ```sh
 uv run --locked scripts/check.py

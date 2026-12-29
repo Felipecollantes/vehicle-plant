@@ -1,0 +1,33 @@
+"""Give the user `app` only what the application needs."""
+
+from alembic import op
+
+revision = "0003"
+down_revision = "0002"
+
+
+def upgrade() -> None:
+    # Without a password: the person sets it. All databases of the server share the role.
+    op.execute("""
+do $$
+begin
+  if not exists (select from pg_roles where rolname = 'app') then
+    create role app login;
+  end if;
+  execute format('revoke temporary on database %I from public', current_database());
+end $$;
+grant select, insert, update on vehicle, defect to app;
+grant select, insert on audit_log, step_completion to app;
+grant select on step to app;
+""")
+
+
+def downgrade() -> None:
+    # The role stays: another database of the server may use it.
+    op.execute("""
+revoke all on vehicle, defect, audit_log, step_completion, step from app;
+do $$
+begin
+  execute format('grant temporary on database %I to public', current_database());
+end $$;
+""")
