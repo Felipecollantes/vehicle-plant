@@ -1,9 +1,9 @@
 """Create and list vehicles."""
 
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Path, Query
-from psycopg.rows import class_row
+from psycopg.rows import class_row, scalar_row
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from plant.database import Connection, Database
@@ -11,7 +11,20 @@ from plant.errors import PlantError
 
 # Until step 1e nobody signs in, and nobody writes their own name.
 UNIDENTIFIED = "unidentified"
-LAST_ID = 2**63 - 1
+# The largest number that JavaScript, and so the web, counts without mistakes.
+LAST_ID = 2**53 - 1
+
+# Where a person can move a vehicle. It is born `planned`, and nobody returns it there.
+type Destination = Literal[
+    "in_assembly",
+    "in_testing",
+    "in_inspection",
+    "released",
+    "ready_for_sale",
+    "in_rework",
+    "on_hold",
+    "scrapped",
+]
 
 # Without control characters: PostgreSQL rejects some, and a log could be forged.
 Text = Annotated[
@@ -54,7 +67,7 @@ class VehicleOut(BaseModel):
     number: str
     model: str
     manual_version: str
-    status: str
+    status: Literal["planned"] | Destination
     station: int
     # How many times it has entered a station: marks of other visits do not count.
     visit: int
@@ -76,16 +89,14 @@ def note(database: Connection, vehicle: int, action: str) -> None:
 
 @router.post("", status_code=201)
 def create_vehicle(new: VehicleIn, database: Database) -> VehicleOut:
-    with database.cursor(row_factory=class_row(VehicleOut)) as cursor:
-        vehicle = cursor.execute(
+    with database.cursor(row_factory=scalar_row) as cursor:
+        (vehicle_id,) = cursor.execute(
             "insert into vehicle (number, model, manual_version) values (%s, %s, %s)"
-            " returning id, number, model, manual_version, status, station, visit",
+            " returning id",
             (new.number, new.model, new.manual_version),
-        ).fetchone()
-    if vehicle is None:
-        raise RuntimeError("the database did not return the new vehicle")
-    note(database, vehicle.id, "create")
-    return vehicle
+        ).fetchall()
+    note(database, vehicle_id, "create")
+    return read_vehicle(vehicle_id, database)
 
 
 @router.get("")

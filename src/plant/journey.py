@@ -1,7 +1,7 @@
 """Mark the steps of a station and move a vehicle through the plant."""
 
 from datetime import datetime
-from typing import Annotated, Literal, Self
+from typing import Annotated, Self
 
 from fastapi import APIRouter
 from psycopg.rows import class_row
@@ -9,18 +9,15 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from plant.database import Connection, Database
 from plant.errors import PlantError
-from plant.vehicles import LAST_ID, UNIDENTIFIED, Id, VehicleOut, note, read_vehicle
-
-type Destination = Literal[
-    "in_assembly",
-    "in_testing",
-    "in_inspection",
-    "released",
-    "ready_for_sale",
-    "in_rework",
-    "on_hold",
-    "scrapped",
-]
+from plant.vehicles import (
+    LAST_ID,
+    UNIDENTIFIED,
+    Destination,
+    Id,
+    VehicleOut,
+    note,
+    read_vehicle,
+)
 
 router = APIRouter(prefix="/vehicles/{vehicle_id}", tags=["journey"])
 
