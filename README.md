@@ -1,5 +1,6 @@
 A vehicle assembly plant: vehicles move from station to station, and none advances with an open defect. For now it is a
-PostgreSQL database and an API that creates vehicles, marks their steps, moves them and keeps their defects. `docs/domain.md` says which rules are already enforced
+PostgreSQL database, an API that creates vehicles, marks their steps, moves them and keeps their defects, and a simulator
+that takes vehicles through the whole plant. `docs/domain.md` says which rules are already enforced
 and which are pending; `docs/errors.md`, every error that the API can answer with.
 [docs/architecture.md](docs/architecture.md) shows the main parts, what exists and what is planned, and why.
 
@@ -75,7 +76,7 @@ uv run --locked python -m plant.simulator http://localhost:8000 7
 ```
 
 The `7` is the seed: the same one repeats the same decisions, and another one takes other paths. To launch it again with the
-same database, change the start of the vehicle numbers with `--prefix`, here `SECOND`. `--vehicles` changes how many.
+same database, change the start of the vehicle numbers with `--prefix`, here `SECOND`.
 
 ```sh
 uv run --locked python -m plant.simulator http://localhost:8000 7 --prefix SECOND

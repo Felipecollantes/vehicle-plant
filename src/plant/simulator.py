@@ -17,7 +17,8 @@ from pydantic import BaseModel, TypeAdapter, ValidationError
 
 # Longer than the limit of the API, 15, so that its own answer arrives first.
 SECONDS_PER_CALL = 20
-# One of every so many vehicles has a defect that is repaired.
+VEHICLES = 20
+# One of every three has a defect that is repaired: the seed says with which it starts.
 VEHICLES_PER_DEFECT = 3
 OPEN_DEFECTS = "vehicle_open_defects"
 # In Spanish: they are seen on the screens.
@@ -112,7 +113,7 @@ class Api:
                 f"{call}: expected {status}, got {answer.status}: {text!r}"
             )
         try:
-            return TypeAdapter(shape).validate_json(text)
+            return TypeAdapter(shape).validate_json(text, strict=True)
         except ValidationError as error:
             raise UnexpectedAnswerError(f"{call}: {error}") from error
 
@@ -122,10 +123,14 @@ class Api:
         vehicle = self.ask("POST /api/vehicles", 201, Vehicle, new)
         return f"/api/vehicles/{vehicle.id}"
 
+    def move(self, vehicle: str, place: Place) -> None:
+        call = f"POST {vehicle}/moves"
+        check_place(call, self.ask(call, 200, Vehicle, destination(place)), place)
+
     def travel(self, vehicle: str, places: list[Place]) -> None:
         """Take it to each place and mark the steps that wait there."""
         for place in places:
-            self.ask(f"POST {vehicle}/moves", 200, Vehicle, destination(place))
+            self.move(vehicle, place)
             for step in self.ask(f"GET {vehicle}/steps", 200, list[Step]):
                 if step.completed_at is None:
                     mark: Body = {"step_id": step.id}
@@ -137,8 +142,9 @@ class Api:
         defect = self.ask(call, 201, Defect, {"description": words})
         return f"/api/defects/{defect.id}"
 
-    def repair(self, vehicle: str, defect: str) -> None:
-        self.ask(f"POST {vehicle}/moves", 200, Vehicle, {"status": "in_rework"})
+    def repair(self, vehicle: str, defect: str, station: int) -> None:
+        self.move(vehicle, Place("in_rework", station))
+        # If it were still open, the next move would be refused.
         self.ask(f"POST {defect}/resolution", 200, Defect)
 
     def try_to_advance(self, vehicle: str, place: Place) -> str:
@@ -152,9 +158,12 @@ class Api:
     def verify(self, vehicle: str, place: Place) -> None:
         """Read the vehicle again: it must be in that place."""
         call = f"GET {vehicle}"
-        found = self.ask(call, 200, Vehicle)
-        if (found.status, found.station) != place:
-            raise UnexpectedAnswerError(f"{call}: expected {place}, got {found}")
+        check_place(call, self.ask(call, 200, Vehicle), place)
+
+
+def check_place(call: str, found: Vehicle, place: Place) -> None:
+    if (found.status, found.station) != place:
+        raise UnexpectedAnswerError(f"{call}: expected {place}, got {found}")
 
 
 def destination(place: Place) -> Body:
@@ -168,10 +177,11 @@ def draw(options: int, *moment: object) -> int:
 
 
 def make_plan(seed: int, position: int, prefix: str) -> Plan:
+    first = draw(VEHICLES_PER_DEFECT, seed, "first with a defect")
     found = draw(len(STATIONS + CHECKS), seed, position, "found")
     return Plan(
         number=f"{prefix}-{position + 1:03}",
-        has_defect=draw(VEHICLES_PER_DEFECT, seed, position, "has defect") == 0,
+        has_defect=(position + first) % VEHICLES_PER_DEFECT == 0,
         found=found,
         # Rework returns it to the same station or to an earlier one.
         back=draw(min(found + 1, len(STATIONS)), seed, position, "back"),
@@ -185,7 +195,8 @@ def finish(api: Api, plan: Plan) -> None:
     pending = ROUTE
     if plan.has_defect:
         api.travel(vehicle, ROUTE[: plan.found + 1])
-        api.repair(vehicle, api.open_defect(vehicle, plan.defect))
+        defect = api.open_defect(vehicle, plan.defect)
+        api.repair(vehicle, defect, ROUTE[plan.found].station)
         pending = ROUTE[plan.back :]
     api.travel(vehicle, pending)
     api.verify(vehicle, ROUTE[-1])
@@ -221,32 +232,29 @@ def simulate(server: str, seed: int, vehicles: int, prefix: str) -> Summary:
 
 
 def read_server(address: str) -> str:
+    wrong = argparse.ArgumentTypeError("write it like http://localhost:8000")
     parts = urlsplit(address)
     if parts.scheme != "http" or not parts.hostname or parts.path.strip("/"):
-        raise argparse.ArgumentTypeError("write it like http://localhost:8000")
-    return parts.netloc
-
-
-def read_count(text: str) -> int:
-    count = int(text)
-    if count < 1:
-        raise argparse.ArgumentTypeError("at least 1")
-    return count
+        raise wrong
+    try:
+        port = parts.port or 80
+    except ValueError:
+        raise wrong from None
+    return f"{parts.hostname}:{port}"
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(prog="python -m plant.simulator")
     parser.add_argument("address", type=read_server, help="http://localhost:8000")
     parser.add_argument("seed", type=int, help="the same one repeats the decisions")
-    parser.add_argument("--vehicles", type=read_count, default=20)
     parser.add_argument("--prefix", default="SIM", help="of the vehicle numbers")
     chosen = parser.parse_args()
     try:
-        summary = simulate(chosen.address, chosen.seed, chosen.vehicles, chosen.prefix)
+        summary = simulate(chosen.address, chosen.seed, VEHICLES, chosen.prefix)
     except UnexpectedAnswerError as error:
         sys.exit(f"The simulator stopped. {error}")
     sys.stdout.write(
-        f"{len(summary.finished)} of {chosen.vehicles} vehicles are ready for sale.\n"
+        f"{len(summary.finished)} of {VEHICLES} vehicles are ready for sale.\n"
         f"{summary.stopped} is stopped in {summary.place.status}, station"
         f" {summary.place.station}: {summary.reason} ({summary.defect}).\n"
     )

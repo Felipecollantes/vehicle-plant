@@ -13,6 +13,7 @@ import uvicorn
 from conftest import ADMINISTRATOR, Connection, connect
 from psycopg import sql
 from psycopg.conninfo import make_conninfo
+from pydantic import BaseModel
 
 from plant import simulator
 from plant.api import app
@@ -22,6 +23,7 @@ from plant.simulator import (
     Summary,
     UnexpectedAnswerError,
     Vehicle,
+    make_plan,
     simulate,
 )
 
@@ -155,6 +157,38 @@ def test_a_plant_that_lets_the_defect_through_stops_it(
     assert owner.execute("select count(*) from vehicle").fetchone() == (1,)
 
 
+def test_a_move_that_does_not_move_stops_it(server: str, owner: Connection) -> None:
+    owner.execute(
+        "create function stay() returns trigger language plpgsql as"
+        " $$ begin return old; end $$"
+    )
+    owner.execute(
+        "create trigger zz_stay before update on vehicle"
+        " for each row execute function stay()"
+    )
+    with pytest.raises(UnexpectedAnswerError, match="moves: expected .*got .*planned"):
+        simulate(server, SEED, 20, "SIM")
+
+
+def test_with_any_seed_some_vehicles_are_repaired() -> None:
+    for seed in range(100):
+        plans = [make_plan(seed, position, "SIM") for position in range(20)]
+        # One of them can be the one that stays stopped.
+        assert sum(plan.has_defect for plan in plans) >= 6
+
+
+class NumberedVehicle(BaseModel):
+    number: int
+
+
+def test_a_text_does_not_pass_for_a_number(server: str) -> None:
+    with closing(HTTPConnection(server, timeout=5)) as connection:
+        api = Api(connection)
+        vehicle = api.create("7")
+        with pytest.raises(UnexpectedAnswerError, match="valid integer"):
+            api.ask(f"GET {vehicle}", 200, NumberedVehicle)
+
+
 def test_an_answer_with_the_right_status_is_also_read(server: str) -> None:
     with closing(HTTPConnection(server, timeout=5)) as connection:
         api = Api(connection)
@@ -190,13 +224,14 @@ def launch(monkeypatch: pytest.MonkeyPatch, *arguments: str) -> None:
 def test_the_command_says_how_many_finished_and_which_one_is_stopped(
     server: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    launch(monkeypatch, f"http://{server}", str(SEED), "--vehicles", "3")
+    monkeypatch.setattr(simulator, "VEHICLES", 3)
+    launch(monkeypatch, f"http://{server}", str(SEED))
     finished, stopped = capsys.readouterr().out.splitlines()
     assert finished == "2 of 3 vehicles are ready for sale."
     assert "is stopped in" in stopped
     assert "vehicle_open_defects" in stopped
     with pytest.raises(SystemExit, match="The simulator stopped"):
-        launch(monkeypatch, f"http://{server}", str(SEED), "--vehicles", "3")
+        launch(monkeypatch, f"http://{server}", str(SEED))
 
 
 @pytest.mark.parametrize(
@@ -206,7 +241,8 @@ def test_the_command_says_how_many_finished_and_which_one_is_stopped(
         ("https://localhost:8000", "7"),
         ("http://localhost:8000/api", "7"),
         ("http://localhost:8000", "seven"),
-        ("http://localhost:8000", "7", "--vehicles", "0"),
+        ("http://localhost:port", "7"),
+        ("http://", "7"),
     ],
 )
 def test_wrong_arguments_are_rejected(
