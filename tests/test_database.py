@@ -661,6 +661,16 @@ def test_every_station_has_steps(owner: Connection) -> None:
     assert stations.fetchall() == [(station, 2) for station in range(1, 6)]
 
 
+def test_going_back_only_removes_its_own_steps(owner: Connection) -> None:
+    owner.execute(
+        "insert into step (station, description, manual_section)"
+        " values (1, 'Fit the door', 'M2 §3.4')"
+    )
+    command.downgrade(Config("alembic.ini"), "0006")
+    left = owner.execute("select description from step").fetchall()
+    assert left == [("Fit the door",)]
+
+
 def test_going_back_does_not_lose_the_marks(app: Connection) -> None:
     vehicle = vehicle_at(app, 1)
     mark(app, vehicle, 1)

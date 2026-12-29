@@ -23,5 +23,13 @@ insert into step (station, description, manual_section) values
 
 
 def downgrade() -> None:
-    # If some step is already marked this fails, instead of losing the marks.
-    op.execute("delete from step")
+    # Only those of this file. If one is already marked this fails, and loses nothing.
+    op.execute("""
+delete from step where description in (
+  'Fix the battery to the floor', 'Connect the battery cables',
+  'Mount the front motor', 'Mount the brakes',
+  'Fit the four doors', 'Fit the windscreen',
+  'Fix the seats', 'Connect the dashboard',
+  'Mount the wheels', 'Fill the brake fluid'
+)
+""")

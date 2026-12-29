@@ -43,7 +43,11 @@ class CompletionIn(BaseModel):
 
 
 class MoveIn(BaseModel):
-    """Where the vehicle must be afterwards, not `next`: repeating it is harmless."""
+    """Where the vehicle must be afterwards, not `next`: pressing twice has one effect.
+
+    A repetition that arrives after somebody else has moved it is a new move. Step 1f
+    will tell them apart, with a key for each operation.
+    """
 
     model_config = ConfigDict(extra="forbid")
 
