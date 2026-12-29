@@ -61,9 +61,31 @@ The query of stopped vehicles must say the same as its index and as `docs/domain
 - **Splitting `audit_log` in parts.** The PostgreSQL guide suggests it when a table exceeds the memory of the server.
   This one does not, and the history already takes 2 ms. To be reviewed if old events have to be deleted.
 
+## The API
+
+Measured on 2026-12-29 with the same million vehicles, one server process and the permissions of `app`. Nobody pauses
+between requests, so 100 at once are many more than 100 people looking at their screens. Each cell is the time that 95
+of every 100 requests do not exceed, in the worse of two runs.
+
+| | 8 at once | 40 at once | 100 at once |
+|---|---|---|---|
+| First page of vehicles | 20 ms | 98 ms | 320 ms |
+| A page in the middle | 18 ms | 80 ms | 215 ms |
+| One vehicle | 16 ms | 68 ms | 213 ms |
+| Its steps | 16 ms | 275 ms | 163 ms |
+| Its defects | 15 ms | 71 ms | 175 ms |
+| Create a vehicle | 17 ms | 94 ms | 301 ms |
+
+No request failed, in some 80,000. The steps with 40 people took 60 ms in the other run: we do not know why.
+
+The API answers between 475 and 904 requests per second. PostgreSQL finds the first page in 0.04 ms, so the time is not
+there: with more people, requests wait for their turn and for the only process of the API. The limit of the plan, 200 ms,
+is met with 8, and with 40 except in that one run, but not with 100. A second process would be the next step, when the load test of
+step 4b asks for it.
+
 ## What this does not measure
 
-The API, the network, the disk of a real server, and more than eight people. The invented log does not tell the rework
+The network, the disk of a real server, and moves through the API. The invented log does not tell the rework
 of a vehicle, and `step_completion` is empty: its index `step_completion_once` and the reading of the steps before each
 move are not measured yet. These indexes stop writes while they are created; in a plant already working they would be
 created with `concurrently`.

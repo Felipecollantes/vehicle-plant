@@ -119,6 +119,15 @@ uv run --locked python performance/measure.py
 From a container, `localhost` is the container itself: write `host.docker.internal` in `MIGRATION_DATABASE_URL`, and set
 `PERFORMANCE_DATABASE_URL` to the same address for the two scripts.
 
+To time the API too, start it with the address of that database and the permissions of `app`, and in another terminal ask
+it from several people at once. It creates some thousands of vehicles there:
+
+```sh
+DATABASE_URL="postgresql://postgres:postgres@localhost:5433/postgres?options=-c%20role%3Dapp" \
+  uv run --locked uvicorn plant.api:app --no-access-log
+uv run --locked python performance/api.py localhost:8000
+```
+
 To see how it was without the indexes, remove them, measure, and create them again:
 
 ```sh
