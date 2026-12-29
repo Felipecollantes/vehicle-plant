@@ -6,14 +6,15 @@ from typing import Annotated
 
 import psycopg
 from fastapi import Depends, Request
-from psycopg_pool import ConnectionPool
+from psycopg_pool import ConnectionPool, TooManyRequests
 
 type Connection = psycopg.Connection[tuple[object, ...]]
 type Pool = ConnectionPool[Connection]
 
-# The rest wait for their turn. The server has 40 threads and the pool 10 connections: if
-# those waiting for a connection took every thread, those who have one could not finish.
-REQUESTS_AT_ONCE = 30
+# Also the requests that use the database at once: the rest wait for their turn. If they
+# waited in the pool they would take the 40 threads of the server, and those who already
+# have a connection need one to finish.
+CONNECTIONS = 10
 SECONDS_FOR_A_TURN = 5
 SECONDS_FOR_A_CONNECTION = 2
 SECONDS_PER_QUERY = 5
@@ -39,7 +40,7 @@ def create_pool(address: str) -> Pool:
     return ConnectionPool(
         address,
         min_size=1,
-        max_size=10,
+        max_size=CONNECTIONS,
         timeout=SECONDS_FOR_A_CONNECTION,
         reconnect_timeout=SECONDS_RECONNECTING,
         kwargs={"autocommit": True, **SILENT_CUT},
@@ -53,9 +54,11 @@ def create_pool(address: str) -> Pool:
 async def wait_for_turn(request: Request) -> AsyncIterator[None]:
     """Wait without a thread, and after the body: a slow sender takes no turn."""
     turns = request.app.state.turns
-    # `follow_request` answers when it expires. Its own limit would leave us in the queue.
-    async with asyncio.timeout(SECONDS_FOR_A_TURN):
-        await turns.acquire()
+    try:
+        async with asyncio.timeout(SECONDS_FOR_A_TURN):
+            await turns.acquire()
+    except TimeoutError as error:
+        raise TooManyRequests(f"no turn in {SECONDS_FOR_A_TURN} seconds") from error
     try:
         yield
     finally:

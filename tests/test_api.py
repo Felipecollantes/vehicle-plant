@@ -22,7 +22,7 @@ from starlette.types import Message
 import plant.database
 from plant import errors, logs
 from plant.api import MAX_BODY_BYTES, app
-from plant.database import REQUESTS_AT_ONCE
+from plant.database import CONNECTIONS
 
 NEW = {"number": "V-001", "model": "M1", "manual_version": "1.0"}
 ID = re.compile(r"[0-9a-f]{32}")
@@ -98,24 +98,44 @@ def test_slow_senders_do_not_take_the_turns(
         "headers": [(b"content-type", b"application/json")],
     }
     assert client.portal is not None
-    for _ in range(REQUESTS_AT_ONCE):
+    for _ in range(CONNECTIONS):
         client.portal.start_task_soon(app, dict(scope), never_finish, ignore)
-    assert all(arrived.acquire(timeout=5) for _ in range(REQUESTS_AT_ONCE))
+    assert all(arrived.acquire(timeout=5) for _ in range(CONNECTIONS))
     assert client.get("/api/vehicles").status_code == 200
 
 
 def test_waiting_for_a_turn_has_a_limit(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     monkeypatch.setattr(plant.database, "SECONDS_FOR_A_TURN", 0.3)
     turns = asyncio.Semaphore(0)
     monkeypatch.setattr(app.state, "turns", turns)
     answer = client.get("/api/vehicles")
-    problem(answer, "service_unavailable")
+    found = problem(answer, "service_unavailable")
     assert "retry-after" in answer.headers
+    (cause,) = [each for each in lines(caplog) if "cause" in each]
+    assert "no turn in 0.3 seconds" in str(cause["cause"])
+    assert cause["request_id"] == found.request_id
     assert client.portal is not None
     client.portal.call(turns.release)
     assert client.get("/api/vehicles").status_code == 200
+
+
+def test_a_slow_database_does_not_reject_those_who_wait(
+    client: TestClient, database: str
+) -> None:
+    def ask(_: int) -> int:
+        return client.get("/api/vehicles").status_code
+
+    with ThreadPoolExecutor(30) as people, closing(connect(database)) as other:
+        with other.transaction():
+            other.execute("lock table vehicle")
+            waiting = people.map(ask, range(30))
+            # Longer than the wait for a connection, shorter than the wait for a turn.
+            time.sleep(3)
+        assert set(waiting) == {200}
 
 
 def test_every_connection_notices_a_silent_cut(client: TestClient) -> None:
