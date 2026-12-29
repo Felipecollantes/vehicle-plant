@@ -35,8 +35,8 @@ flowchart TB
 
     classDef today fill:#1f6f43,stroke:#0f3d24,color:#ffffff
     classDef later fill:#ffffff,stroke:#555555,color:#222222,stroke-dasharray:6 4
-    class database,api,simulator,exists today
-    class people,web,planned later
+    class database,api,simulator,web,exists today
+    class people,planned later
 ```
 
 It follows the container diagram of the [C4 model](https://c4model.com/diagrams/container), where a container is an

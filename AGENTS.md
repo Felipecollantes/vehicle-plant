@@ -2,7 +2,7 @@
 
 - Always answer the person in Spanish, whatever language the code or the tools use.
 - Everything in this repository or published on GitHub is in English: names, comments, messages, branches, commits, documents. The only exception: texts shown to product users are in Spanish, in one file per app, with English keys.
-- Install: `uv sync`. Check: `uv run --locked scripts/check.py`. Format: `uv run ruff format .`. `README.md` says how to start everything: keep it true.
+- Install: `uv sync` and `npm --prefix web ci`. Check: `uv run --locked scripts/check.py`. Format: `uv run ruff format .` and `npm --prefix web run style -- --write`. `README.md` says how to start everything: keep it true.
 - A vehicle does not advance with an open defect. Nobody softens that rule unless a person asks.
 - Done means: the requested behaviour has a test and `check` says ACCEPTED.
 - Write the simplest solution that works. No dependencies, layers or options nobody asked for.

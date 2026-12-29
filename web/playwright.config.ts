@@ -4,6 +4,8 @@ const PORT = 8100;
 
 export default defineConfig({
   testDir: "tests",
+  // The only name that `check` protects.
+  testMatch: "**/*.spec.ts",
   forbidOnly: true,
   fullyParallel: true,
   // A field with another name would make every test wait until its limit.

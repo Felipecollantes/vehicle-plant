@@ -26,7 +26,7 @@ test("an address of the web opens directly", async ({ page }) => {
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 });
 
-test("a wrong address of the API is an error, not the page", async ({
+test("the web receives an error from a wrong address of the API", async ({
   request,
 }) => {
   const answer = await request.get("/api/nothing");

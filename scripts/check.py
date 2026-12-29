@@ -32,7 +32,9 @@ COMMANDS["types"] += [
     "npm --prefix web run client",
     "npm --prefix web run types",
 ]
-COMMANDS["tests"] += ["npm --prefix web run build", "npm --prefix web run tests"]
+# The web first: the API is tested while it serves it.
+COMMANDS["tests"].insert(0, "npm --prefix web run build")
+COMMANDS["tests"].append("npm --prefix web run tests")
 MAX_JAVASCRIPT = 150_000  # compressed bytes that the first screen loads
 # Files that judge the work, state its rules, instruct an agent or run by themselves.
 PROTECTED = """
@@ -135,11 +137,12 @@ def find_switched_off(name: str, text: str) -> list[str]:
 
 
 def find_browser_tests(name: str, text: str) -> list[str]:
-    """Return what the helpers of a Playwright file expect, and each whole test."""
+    """Return each line outside the tests of a Playwright file, and each whole test."""
     if not name.endswith(".spec.ts"):
         return []
     helpers, *tests = re.split(r"(?m)^(?=[ \t]*test\b)", text)
-    found = re.findall(r"(?s)\bexpect\b.*?;", helpers) + tests
+    # A new import is not less proof; a screen size that goes away is.
+    found = re.findall(r"(?m)^(?!import\b).+", helpers) + tests
     return [re.sub(r"\s|,(?=\s*[)}\]])|[\s});]+$", "", each) for each in found]
 
 

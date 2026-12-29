@@ -9,7 +9,7 @@ react.dev/learn/react-compiler, react.dev/reference/react/useActionState, biomej
 another; a function over 80 lines; `key={index}`; a direct `fetch(`; `any` and `!`; raw HTML; a clickable `div`;
 `Date.now()` while rendering; a test without `expect`, with a forced click or a fixed wait; a first screen over 150 KB;
 a package from an unofficial address; an ignore that is not needed;
-a contract that was not regenerated; a text written in a component instead of in `texts/`;
+a contract that was not regenerated; a text written between two tags instead of in `texts/`;
 a promise without `await`; an empty `catch`; `console`; files that import each other in a circle; a ternary inside
 another; a parameter assigned again; `export default`; unused code; another format (Biome does the work of ESLint and Prettier).
 
@@ -20,6 +20,8 @@ another; a parameter assigned again; `export default`; unused code; another form
   Disable the rule on that line with a reason; only the person can accept it.
 - Server data lives in React Query. Never copy it into `useState`. `api` does not throw:
   in a `queryFn`, throw its `error`, or a failure looks like empty data.
+- A text for people is never in an attribute or a string of a component, like `aria-label="Close"`:
+  it goes in `texts/`. No tool catches this.
 - No `as` to silence a type: it hides a change of the API. No tool catches this.
 - Never change props or state in place. Bad: `items.push(x)` Good: `setItems([...items, x])`
 - A form uses `useActionState`: known errors are returned, not thrown, together with what

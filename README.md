@@ -102,7 +102,7 @@ uv run --locked python -m plant.simulator http://localhost:8000 7 --prefix SECON
 
 ## Check
 
-Needs uv, Git, a local `main` branch to compare with and the database running. It must say `ACCEPTED`.
+Needs everything of "Install", Git, a local `main` branch to compare with and the database running. It must say `ACCEPTED`.
 The tests create their own databases and delete them. They use the local administrator; for another
 server, set `TEST_DATABASE_URL`.
 

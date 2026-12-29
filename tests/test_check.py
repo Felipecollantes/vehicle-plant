@@ -54,10 +54,13 @@ def test_changing_the_business_rules_asks_for_permission() -> None:
         ("expect(status).toBe(404);", "expect(status).toBe(200);"),
         ('page.click("a");', 'page.click("a", { force: true });'),
         ('test("it opens"', 'test.skip("it opens"'),
+        ("[320, 1280]", "[1280]"),
     ],
 )
 def test_changing_a_browser_test_asks_for_permission(before: str, now: str) -> None:
     text = (
+        'import { expect, test } from "@playwright/test";\n\n'
+        "const WIDTHS = [320, 1280];\n\n"
         'test("it opens", async ({ page }) => {\n'
         '  page.click("a");\n  expect(status).toBe(404);\n});\n'
     )
