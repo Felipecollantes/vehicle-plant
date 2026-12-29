@@ -50,6 +50,18 @@ Every error has the same shape, `application/problem+json` ([RFC 9457](https://w
 
 409. The vehicle has open defects. Resolve its open defects before moving it.
 
+## vehicle_pending_steps
+
+409. The station has steps without marking. Mark every step of the station, also after returning from rework.
+
+## step_not_in_station
+
+409. The step is not one of the current station of the vehicle. Load the steps of the vehicle again.
+
+## step_completion_once
+
+409. The step is already marked in this visit to the station. Load the steps of the vehicle again.
+
 ## defect_vehicle_closed
 
 409. The vehicle does not accept defects. Put it on hold first. A scrapped one has no way back.

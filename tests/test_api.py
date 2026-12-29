@@ -4,7 +4,6 @@ import json
 import logging
 import re
 import time
-from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from pathlib import Path
@@ -23,21 +22,6 @@ from plant.api import MAX_BODY_BYTES, app
 
 NEW = {"number": "V-001", "model": "M1", "manual_version": "1.0"}
 ID = re.compile(r"[0-9a-f]{32}")
-
-
-@pytest.fixture
-def client(database: str, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient]:
-    # It acts as `app` without knowing its password.
-    address = make_conninfo(database, options="-c role=app")
-    monkeypatch.setenv("DATABASE_URL", address)
-    with TestClient(app) as client:
-        yield client
-
-
-@pytest.fixture
-def owner(database: str) -> Iterator[Connection]:
-    with closing(connect(database)) as connection:
-        yield connection
 
 
 def problem(answer: Answer, code: str) -> errors.Problem:
@@ -63,7 +47,7 @@ def test_a_new_vehicle_is_planned_and_noted(
 ) -> None:
     answer = client.post("/api/vehicles", json=NEW)
     assert answer.status_code == 201
-    vehicle = {"id": 1, **NEW, "status": "planned", "station": 0}
+    vehicle = {"id": 1, **NEW, "status": "planned", "station": 0, "visit": 0}
     assert answer.json() == vehicle
     assert client.get("/api/vehicles/1").json() == vehicle
     noted = owner.execute("select vehicle_id, actor, action from audit_log").fetchall()
@@ -409,6 +393,9 @@ def test_every_rule_of_the_database_has_its_error(owner: Connection) -> None:
     rules = owner.execute(
         "select conname from pg_constraint where contype in ('c', 'f', 'u', 'x')"
         " and connamespace = 'public'::regnamespace"
+        " union select relname from pg_index join pg_class on oid = indexrelid"
+        " where indisunique and not indisprimary"
+        " and relnamespace = 'public'::regnamespace"
         " union select (regexp_matches(prosrc, 'constraint = ''(\\w+)''', 'g'))[1]"
         " from pg_proc where pronamespace = 'public'::regnamespace"
     ).fetchall()

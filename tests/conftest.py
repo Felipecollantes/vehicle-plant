@@ -1,4 +1,4 @@
-"""A new database for each test, with the migrations applied and deleted at the end."""
+"""A new database for each test, deleted at the end, and the API that uses it."""
 
 import os
 from collections.abc import Iterator
@@ -9,8 +9,11 @@ import psycopg
 import pytest
 from alembic import command
 from alembic.config import Config
+from fastapi.testclient import TestClient
 from psycopg import sql
 from psycopg.conninfo import make_conninfo
+
+from plant.api import app
 
 type Connection = psycopg.Connection[tuple[object, ...]]
 
@@ -44,3 +47,18 @@ def empty_database(monkeypatch: pytest.MonkeyPatch) -> Iterator[str]:
 def database(empty_database: str) -> str:
     command.upgrade(Config("alembic.ini"), "head")
     return empty_database
+
+
+@pytest.fixture
+def owner(database: str) -> Iterator[Connection]:
+    with closing(connect(database)) as connection:
+        yield connection
+
+
+@pytest.fixture
+def client(database: str, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient]:
+    # It acts as `app` without knowing its password.
+    address = make_conninfo(database, options="-c role=app")
+    monkeypatch.setenv("DATABASE_URL", address)
+    with TestClient(app) as client:
+        yield client

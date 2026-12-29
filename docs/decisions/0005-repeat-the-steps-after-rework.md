@@ -1,7 +1,6 @@
 # 5. After rework, the steps are marked again
 
-Status: accepted, 2026-12-29. **Not built yet**: it will arrive with the API, together with rule 4 of
-[domain.md](../domain.md). That document does not include this decision yet.
+Status: accepted, 2026-12-29. Built in the migration `0006_visits.py` and in `src/plant/journey.py`.
 
 ## What forces the decision
 
@@ -16,10 +15,11 @@ the repair may have undone that work. If the old marks count, the vehicle crosse
 
 ## Decision
 
-Repeat them all. The old marks stay as history, but do not count to advance. The API will enforce it.
+Repeat them all. The old marks stay as history, but do not count to advance. The API enforces it.
 
 The table `step_completion` already allows the same step to be marked more than once for a vehicle, and `app` cannot
-change or delete a mark. How to tell the marks of this visit from the old ones is not decided yet.
+change or delete a mark. The database gives each entry to a station a number, the visit, and copies it into each mark. Comparing dates
+with `audit_log` would save that column, but the rule would depend on two times never being equal.
 
 ## What we lose
 
