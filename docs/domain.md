@@ -10,7 +10,7 @@ planned -> in_assembly (1 to 5) -> in_testing -> in_inspection -> released -> re
                                        +--> in_assembly (the same station or an earlier one)
 ```
 
-The tests are in `tests/test_database.py` and, for the API, in `tests/test_journey.py`. **Pending** means that nothing enforces the rule yet.
+The tests are in `tests/test_database.py` and, for the API, in `tests/test_journey.py` and `tests/test_defects.py`. **Pending** means that nothing enforces the rule yet.
 
 | Rule | Who enforces it | Test that proves it |
 |---|---|---|
@@ -24,7 +24,7 @@ The tests are in `tests/test_database.py` and, for the API, in `tests/test_journ
 | ... also after rework: only the marks of this visit to the station count | Database numbers the visits; API | `test_each_entry_to_a_station_is_another_visit`, `test_after_rework_the_steps_are_marked_again` |
 | ... and each step is marked once in each visit, only in its station | Database: `step_completion_once`; API: `step_not_in_station` | `test_a_step_is_marked_once_in_each_visit`, `test_only_the_steps_of_its_station_are_marked`, `test_a_mark_waits_for_the_move_in_progress` |
 | 5. Only quality releases, and only with the bench test passed | API | **Pending**: quality in step 1e (R4), bench test in step 2a (R6) |
-| 6. A resolved defect is not reopened: open another one | API | **Pending**: step 1b. Today the database only stops it on the closed vehicles of rule 3 |
+| 6. A resolved defect is not reopened: open another one | API: no route does it. The database only stops it on the closed vehicles of rule 3 | `test_a_resolved_defect_is_not_opened_again` |
 | 7. The agent never changes the status of a vehicle | Database: the user `worker` cannot | **Pending**: step 2a, when `worker` is created |
 
 ## What a vehicle with an open defect can still do

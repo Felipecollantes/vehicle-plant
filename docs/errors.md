@@ -26,6 +26,10 @@ Every error has the same shape, `application/problem+json` ([RFC 9457](https://w
 
 404. The vehicle does not exist. Load the list of vehicles again.
 
+## defect_not_found
+
+404. The defect does not exist. Load the defects of the vehicle again.
+
 ## method_not_allowed
 
 405. This address does not accept this method. See the header `Allow`.
