@@ -135,7 +135,7 @@ uv run --locked python performance/measure.py
 ```
 
 From a container, `localhost` is the container itself: write `host.docker.internal` in `MIGRATION_DATABASE_URL`, and set
-`PERFORMANCE_DATABASE_URL` to the same address for the two scripts.
+`PERFORMANCE_DATABASE_URL` to the same address for the scripts. The API of the last step needs it in `DATABASE_URL` too.
 
 To see how it was without the indexes, remove them, measure, and create them again:
 
@@ -143,6 +143,16 @@ To see how it was without the indexes, remove them, measure, and create them aga
 MIGRATION_DATABASE_URL=postgresql://postgres:postgres@localhost:5433/postgres uv run --locked alembic downgrade 0003
 uv run --locked python performance/measure.py
 MIGRATION_DATABASE_URL=postgresql://postgres:postgres@localhost:5433/postgres uv run --locked alembic upgrade head
+```
+
+To time the API too, start it with the address of that database and the permissions of `app`, and in another terminal ask
+it from several people at once. Do it last: it leaves thousands of new vehicles, and to measure the rest again you have to
+delete the database and load it.
+
+```sh
+DATABASE_URL="postgresql://postgres:postgres@localhost:5433/postgres?options=-c%20role%3Dapp" \
+  uv run --locked uvicorn plant.api:app --no-access-log --port 8001
+uv run --locked python performance/api.py
 ```
 
 Delete that database, and only that one:

@@ -70,9 +70,34 @@ the three change.
 - **Splitting `audit_log` in parts.** The PostgreSQL guide suggests it when a table exceeds the memory of the server.
   This one does not, and the history already takes 2 ms. To be reviewed if old events have to be deleted.
 
+## The API
+
+Measured on 2026-12-29 with the same million vehicles, one server process and the permissions of `app`. Nobody pauses
+between requests, so 100 at once are many more than 100 people looking at their screens. Each cell is the time that 95
+of every 100 requests do not exceed, in the worse of two runs.
+
+| | 8 at once | 40 at once | 100 at once |
+|---|---|---|---|
+| First page of vehicles | 20 ms | 71 ms | 182 ms |
+| A page in the middle | 16 ms | 78 ms | 228 ms |
+| One vehicle | 12 ms | 59 ms | 166 ms |
+| The steps of one in assembly | 15 ms | 81 ms | 231 ms |
+| The defects of one that has them | 16 ms | 129 ms | 363 ms |
+| Create a vehicle | 18 ms | 88 ms | 267 ms |
+
+No request failed. The times vary with whatever else the computer does: in the other run, the defects took 73 ms with 40
+at once and 169 ms with 100.
+
+**The limit.** The API answers between 476 and 886 requests per second, and with more people it does not answer more: each
+one waits longer. Its process used 1.2 cores all the time. A second process answered between 8 % and 24 % more with 40 and
+100 at once, so it is not the only limit. We have not found the other: the script, the API and PostgreSQL shared the same
+computer. To repeat both, read the processor time of the process in `/proc` every eight seconds, and start the API with
+`--workers 2`.
+
 ## What this does not measure
 
-The API, the network, the disk of a real server, and more than eight people. The invented log does not tell the rework
+The network, the disk of a real server, moves through the API, and the queries of the first table with more than eight
+people. The invented log does not tell the rework
 of a vehicle, and `step_completion` is empty: its index `step_completion_once` and the reading of the steps before each
 move are not measured yet. These indexes stop writes while they are created; in a plant already working they would be
 created with `concurrently`.
