@@ -757,6 +757,17 @@ def test_downgrade_of_the_permissions_leaves_app_without_any(owner: Connection) 
     assert permissions_of_app(owner) == ([], [])
 
 
+def test_going_back_returns_the_permissions_app_had(empty_database: str) -> None:
+    configuration = Config("alembic.ini")
+    with closing(connect(empty_database)) as owner:
+        command.upgrade(configuration, "0004")
+        before = permissions_of_app(owner)
+        command.upgrade(configuration, "0005")
+        assert permissions_of_app(owner) != before
+        command.downgrade(configuration, "0004")
+        assert permissions_of_app(owner) == before
+
+
 def test_only_what_is_filled_in_later_can_be_empty(owner: Connection) -> None:
     # The guards compare values, and an empty one is neither equal nor different.
     can_be_empty = owner.execute(
@@ -780,7 +791,7 @@ def test_the_database_numbers_every_row(owner: Connection) -> None:
         " where relkind = 'r' and relnamespace = 'public'::regnamespace"
         " and relname <> 'alembic_version' order by 1"
     ).fetchall()
-    # "a": always, so nobody can choose the number.
+    # "a": always. Only who may insert the column `id` can choose it, and `app` may not.
     assert tables == [
         (table, True, "a")
         for table in ("audit_log", "defect", "step", "step_completion", "vehicle")
