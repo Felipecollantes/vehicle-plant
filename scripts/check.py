@@ -42,9 +42,9 @@ SWITCHED_OFF = re.compile(
 SECRETS = re.compile(
     rb"AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY-----|\bsk-[\w-]{20,}"
     rb"|\bgh[pousr]_[A-Za-z0-9]{36}|\bgithub_pat_\w{22,}"
-    # A password inside an address, unless the address is local.
-    rb"|://[^\s:/@]*:[^\s:/@${}<>]{8,}@"
-    rb"(?!(?:localhost|127\.0\.0\.1|db|host\.docker\.internal)(?![\w.-]))"
+    # A password inside an address, unless it is a placeholder or the address is local.
+    rb"|://[^\s:/@]*:(?![${<])[^\s/@\"'`]{8,}@"
+    rb"(?!(?:localhost|127\.0\.0\.1|\[::1\]|db|host\.docker\.internal)(?![\w.,-]))"
 )
 
 type Texts = dict[str, str]
