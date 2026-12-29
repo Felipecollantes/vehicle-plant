@@ -15,7 +15,7 @@ import pytest
 from alembic import command
 from alembic.config import Config
 from conftest import Connection, connect
-from psycopg import errors
+from psycopg import errors, sql
 
 type Place = tuple[str, int]
 
@@ -1042,14 +1042,17 @@ def test_stopped_vehicles_are_counted_once_and_without_the_scrapped(
 
 def test_postgresql_chooses_the_indexes(owner: Connection) -> None:
     runpy.run_path("performance/load.py")["load"](owner, 50_000)
-    queries = runpy.run_path("performance/measure.py")["QUERIES"]
+    measure = runpy.run_path("performance/measure.py")
     expected = {
         "Stopped vehicles by station": ["defect_open", "vehicle_unfinished"],
+        "First page of vehicles": ["vehicle_pkey", "defect_open"],
+        "First page of stopped vehicles": ["defect_open", "vehicle_unfinished"],
         "History of a vehicle": ["audit_log_vehicle"],
         "Defects of a vehicle": ["defect_vehicle"],
     }
     for name, indexes in expected.items():
-        rows = owner.execute(f"explain {queries[name]}".encode(), {"vehicle": 5})
+        query = sql.SQL("explain {query}").format(query=measure["QUERIES"][name])
+        rows = owner.execute(query, measure["choose"](25_000))
         plan = "\n".join(str(line) for (line,) in rows)
         assert [index for index in indexes if index in plan] == indexes, plan
         assert "Seq Scan" not in plan

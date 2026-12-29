@@ -26,6 +26,14 @@ defects. The history read 197,376 pages of 8 kB; now it reads 29.
 A second measurement after loading the data again gave similar or lower times, except the history: 4.1 ms for one person
 and 8.9 ms for eight.
 
+The list of the API came later, so it has no "before". Measured on 2026-12-29 on the first page, which has the
+most work because the newest vehicles are the ones in production:
+
+| | 1 | 8 |
+|---|---|---|
+| First page of vehicles, saying which ones are stopped | 1.6 ms | 3.9 ms |
+| First page of stopped vehicles | 1.9 ms | 4.3 ms |
+
 ## The four indexes
 
 They take 158 MB. Creating them took 5 seconds.
@@ -47,7 +55,8 @@ exceed:
 After 90,000 advances and before PostgreSQL cleaned up the old rows, the stopped vehicles took 5.9 ms with eight people.
 
 The query of stopped vehicles must say the same as its index and as `docs/domain.md`: neither `scrapped` nor
-`ready_for_sale`. If the definition changes, the three change.
+`ready_for_sale`. The API and `performance/measure.py` share it, in `src/plant/vehicles.py`. If the definition changes,
+the three change.
 
 ## Discarded
 
