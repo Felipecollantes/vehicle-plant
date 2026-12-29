@@ -1,6 +1,6 @@
 """Open and resolve the defects of a vehicle."""
 
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Query
 from psycopg.rows import class_row, scalar_row
@@ -39,7 +39,7 @@ class DefectOut(BaseModel):
     component: str | None
     kind: str | None
     severity: str | None
-    status: str
+    status: Literal["open", "resolved"]
 
 
 class DefectPage(BaseModel):

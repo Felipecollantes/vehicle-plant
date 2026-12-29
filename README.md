@@ -57,6 +57,13 @@ After changing the list of errors, write its document again:
 uv run --locked python -m plant.errors
 ```
 
+`web/openapi.json` is the contract of the API, for whoever uses it. After changing a route, write it again; with `--check`
+it only says whether it is out of date:
+
+```sh
+uv run --locked python -m plant.contract
+```
+
 ## Check
 
 Needs uv, Git, a local `main` branch to compare with and the database running. It must say `ACCEPTED`.
