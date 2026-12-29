@@ -34,6 +34,7 @@ RULES = {
     r"create trigger [^;]*;": "",
     r"create index [^;]*;": "",
     r"grant [^;%]*;": "",
+    r"revoke [^;%]*;": "",
     r"execute format\('revoke [^;]*;": "null;",
     r"\bpublic\.": "",
     r"update public\.vehicle set status = status (where [^;]*?)\s+"

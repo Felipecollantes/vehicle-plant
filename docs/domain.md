@@ -41,11 +41,11 @@ A vehicle is **stopped** when it has at least one open defect and is neither `sc
 
 ## What the application can do
 
-The user `app` owns nothing and creates nothing: `test_app_owns_nothing_and_has_no_special_powers`, `test_app_is_denied`. Its permissions are exactly these: `test_app_has_exactly_the_agreed_permissions`.
+The user `app` owns none of these tables and cannot create others: `test_app_owns_nothing_and_has_no_special_powers`, `test_app_is_denied`. Its permissions are exactly these: `test_app_has_exactly_the_agreed_permissions`.
 
 | Table | `app` can |
 |---|---|
-| `vehicle` | select, insert; update only `status` and `station` |
-| `defect` | select, insert; update everything except `vehicle_id` and `description`, the original words |
-| `audit_log`, `step_completion` | select, insert; the database sets the date |
+| `vehicle` | select; insert `number`, `model` and `manual_version`; update `status` and `station` |
+| `defect` | select; insert everything except `id` and `status`; update `component`, `kind`, `severity`, `photo` and `status`, never the original words |
+| `audit_log`, `step_completion` | select; insert everything except `id` and the date, which the database sets |
 | `step` | select |

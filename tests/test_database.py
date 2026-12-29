@@ -223,10 +223,10 @@ def test_downgrade_removes_everything_and_upgrade_works_again(
     [("in_assembly", 1), ("released", 0), ("planned", 1)],
 )
 def test_vehicle_starts_planned_at_station_0(
-    app: Connection, status: str, station: int
+    owner: Connection, status: str, station: int
 ) -> None:
     with pytest.raises(errors.CheckViolation) as error:
-        app.execute(
+        owner.execute(
             "insert into vehicle (number, model, manual_version, status, station)"
             " values ('V-001', 'M1', '1.0', %s, %s)",
             (status, station),
@@ -554,11 +554,11 @@ def test_defect_does_not_move_to_another_vehicle(
     ],
 )
 def test_invalid_defect_is_rejected(
-    app: Connection, description: str, status: str, constraint: str
+    owner: Connection, description: str, status: str, constraint: str
 ) -> None:
-    vehicle = vehicle_in(app, "planned")
+    vehicle = vehicle_in(owner, "planned")
     with pytest.raises(errors.CheckViolation) as error:
-        app.execute(
+        owner.execute(
             "insert into defect (vehicle_id, description, status) values (%s, %s, %s)",
             (vehicle, description, status),
         )
@@ -733,17 +733,21 @@ def test_app_has_exactly_the_agreed_permissions(owner: Connection) -> None:
     by_table, by_column = permissions_of_app(owner)
     assert by_table == [
         ("audit_log", "SELECT"),
-        ("defect", "INSERT"),
         ("defect", "SELECT"),
         ("step", "SELECT"),
         ("step_completion", "SELECT"),
-        ("vehicle", "INSERT"),
         ("vehicle", "SELECT"),
     ]
     assert by_column == [
         ("audit_log", "INSERT", "action, actor, vehicle_id"),
+        (
+            "defect",
+            "INSERT",
+            "component, description, kind, photo, severity, vehicle_id",
+        ),
         ("defect", "UPDATE", "component, kind, photo, severity, status"),
         ("step_completion", "INSERT", "completed_by, step_id, vehicle_id"),
+        ("vehicle", "INSERT", "manual_version, model, number"),
         ("vehicle", "UPDATE", "station, status"),
     ]
 
@@ -828,6 +832,15 @@ def test_app_marks_steps_and_writes_the_log(app: Connection, owner: Connection) 
     "statement",
     [
         "delete from vehicle",
+        (
+            "insert into vehicle (id, number, model, manual_version)"
+            " overriding system value values (9, 'V-009', 'M1', '1.0')"
+        ),
+        (
+            "insert into defect (id, vehicle_id, description)"
+            " overriding system value values (9, 1, 'Loose screw')"
+        ),
+        "update defect set id = default",
         "update vehicle set number = 'V-999'",
         "update defect set description = 'nothing'",
         "update defect set vehicle_id = 0",
