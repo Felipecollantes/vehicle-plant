@@ -1,6 +1,6 @@
 # 3. SQL with psycopg, without an ORM
 
-Status: accepted, 2026-12-29. The migrations, the tests and the measurements already work like this; the API is planned.
+Status: accepted, 2026-12-29. The migrations, the API, the tests and the measurements work like this.
 
 ## What forces the decision
 
@@ -16,7 +16,7 @@ The API needs a way to talk to PostgreSQL. The rules, permissions and indexes ar
 
 ## Decision
 
-SQL by hand with psycopg. In the API, values will travel as parameters, never inside the text of the query. The types of
+SQL by hand with psycopg. In the API, values travel as parameters, never inside the text of the query. The types of
 psycopg ask for [literal text](https://www.psycopg.org/psycopg3/docs/advanced/typing.html). That page says that no tool
 checked it when it was written; `ty` 1.5.0, which is part of `check`, does: it rejects a query joined with variable text.
 There is one way past it: a query turned into bytes with `.encode()`. No tool stops that one; review does.

@@ -4,11 +4,19 @@ version = "0.1.0"
 requires-python = ">=3.14,<3.15"
 dependencies = [
     "alembic==1.20.1",
+    "fastapi==0.168.4",
+    "psycopg-pool==3.3.4",
     "psycopg[binary]==3.3.10",
+    "uvicorn==0.58.0",
 ]
 
 [dependency-groups]
-dev = ["pytest==9.2.0", "ruff==0.17.8", "ty==1.5.0"]
+dev = [
+    "httpx2==2.18.1",
+    "pytest==9.2.0",
+    "ruff==0.17.8",
+    "ty==1.5.0",
+]
 
 [build-system]
 requires = ["uv_build>=0.14,<0.15"]
@@ -20,15 +28,20 @@ add-bounds = "exact"
 
 [tool.ruff.lint]
 extend-select = [
-  "ANN", "B", "BLE", "C90", "I", "N", "PGH", "PLR0913", "PLR0915",
-  "PT011", "PT012", "RUF100", "S", "UP",
+  "ANN", "ASYNC", "B", "BLE", "C90", "DTZ", "FAST", "I", "N",
+  "PGH", "PLR0913", "PLR0915",
+  "PT011", "PT012", "RUF100", "S", "T20", "TID251", "UP",
 ]
 mccabe.max-complexity = 8
 pylint.max-statements = 30
+flake8-tidy-imports.banned-api."sqlalchemy".msg = "Write SQL with psycopg"
+flake8-tidy-imports.banned-api."typing.cast".msg = "It hides unsafe SQL from ty"
 
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["S101"]
-"scripts/*" = ["S603"]
+"scripts/*" = ["S603", "T20"]
+"performance/*" = ["T20"]
+"migrations/*" = ["TID251"]
 
 [tool.ty.terminal]
 error-on-warning = true

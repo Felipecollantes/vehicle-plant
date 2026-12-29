@@ -1,7 +1,6 @@
 # 4. One error format, with a fixed code
 
-Status: accepted, 2026-12-29. **Not built yet**: it will arrive with the API. Today only the names of the rules exist, in
-the database.
+Status: accepted, 2026-12-29. Built in `src/plant/errors.py`; [errors.md](../errors.md) lists them all.
 
 ## What forces the decision
 
@@ -18,17 +17,17 @@ Whoever investigates a failure must be able to find that exact request.
 
 ## Decision
 
-Every error will use RFC 9457 and will be created in one place. `type` is a standard field; the other three are ours:
+Every error uses RFC 9457 and is created in one place. `type` is a standard field; the other three are ours:
 
-| Field | What it will say |
+| Field | What it says |
 |---|---|
 | `type` | A link to the explanation of that error in `docs/errors.md`. The standard identifies the error by this field |
 | `code` | One name of a closed list. For a rule of the database, the name of its constraint, such as `vehicle_open_defects` |
 | `request_id` | The identifier of the request, also written in the log |
 | `errors` | Each field that was filled in wrongly |
 
-The same list will produce `docs/errors.md` and the contract of the API. `check` will fail if a rule of the database has
-no error, if an error is not documented or if an answer has another shape. An unexpected failure will show nothing
+The same list produces `docs/errors.md` and the contract of the API. `check` fails if a rule of the database has
+no error, if an error is not documented or if an answer has another shape. An unexpected failure shows nothing
 internal.
 
 ## What we lose

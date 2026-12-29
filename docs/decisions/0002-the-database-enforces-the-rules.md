@@ -1,7 +1,8 @@
 # 2. The database enforces the main rules
 
 Status: accepted, 2026-12-29. The rules in the database exist, except rule 7 of
-[domain.md](../domain.md); the API that translates them is planned.
+[domain.md](../domain.md), and the API translates the
+ones that its routes can break.
 
 ## What forces the decision
 
@@ -20,7 +21,7 @@ later, both checks can pass and a vehicle advances with an open defect.
 Constraints reject invalid data; triggers decide how a vehicle moves and when it accepts a defect. Triggers are needed
 because PostgreSQL does not support a `check` constraint that
 [reads other rows](https://www.postgresql.org/docs/18/ddl-constraints.html). Each rejection of a trigger carries the name
-of its rule. The API will translate that name into an answer ([decision 4](0004-one-error-format.md)) and will not check
+of its rule. The API translates that name into an answer ([decision 4](0004-one-error-format.md)) and does not check
 the same rule again.
 
 Not every rule is in the database. [domain.md](../domain.md) says who enforces each one, which test proves it and which

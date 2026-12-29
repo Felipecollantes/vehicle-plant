@@ -1,0 +1,115 @@
+"""Create and list vehicles."""
+
+from typing import Annotated
+
+from fastapi import APIRouter, Path, Query
+from psycopg.rows import class_row
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+
+from plant.database import Connection, Database
+from plant.errors import PlantError
+
+# Until step 1e nobody signs in, and nobody writes their own name.
+UNIDENTIFIED = "unidentified"
+LAST_ID = 2**63 - 1
+
+# Without control characters: PostgreSQL rejects some, and a log could be forged.
+Text = Annotated[
+    str,
+    StringConstraints(
+        strip_whitespace=True,
+        min_length=1,
+        max_length=100,
+        pattern=r"^[^\p{C}\p{Zl}\p{Zp}]*$",
+    ),
+]
+# Only visible ASCII without spaces: two different numbers never look the same.
+Number = Annotated[
+    str, StringConstraints(min_length=1, max_length=100, pattern="^[!-~]*$")
+]
+Id = Annotated[int, Path(ge=1, le=LAST_ID)]
+
+router = APIRouter(prefix="/vehicles", tags=["vehicles"])
+
+
+class VehicleIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    number: Number
+    model: Text
+    manual_version: Text
+
+
+class PageIn(BaseModel):
+    """`before` leaves out that vehicle and the newer ones."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    before: int = Field(LAST_ID, ge=1, le=LAST_ID)
+    limit: int = Field(50, ge=1, le=100)
+
+
+class VehicleOut(BaseModel):
+    id: int
+    number: str
+    model: str
+    manual_version: str
+    status: str
+    station: int
+
+
+class VehiclePage(BaseModel):
+    """`next` is the `before` of the following page, or nothing in the last one."""
+
+    items: list[VehicleOut]
+    next: int | None
+
+
+def note(database: Connection, vehicle: int, action: str) -> None:
+    database.execute(
+        "insert into audit_log (vehicle_id, actor, action) values (%s, %s, %s)",
+        (vehicle, UNIDENTIFIED, action),
+    )
+
+
+@router.post("", status_code=201)
+def create_vehicle(new: VehicleIn, database: Database) -> VehicleOut:
+    with database.cursor(row_factory=class_row(VehicleOut)) as cursor:
+        vehicle = cursor.execute(
+            "insert into vehicle (number, model, manual_version) values (%s, %s, %s)"
+            " returning id, number, model, manual_version, status, station",
+            (new.number, new.model, new.manual_version),
+        ).fetchone()
+    if vehicle is None:
+        raise RuntimeError("the database did not return the new vehicle")
+    note(database, vehicle.id, "create")
+    return vehicle
+
+
+@router.get("")
+def list_vehicles(database: Database, page: Annotated[PageIn, Query()]) -> VehiclePage:
+    """Return the newest first."""
+    with database.cursor(row_factory=class_row(VehicleOut)) as cursor:
+        # One more than asked says whether there is another page.
+        rows = cursor.execute(
+            "select id, number, model, manual_version, status, station from vehicle"
+            " where id < %s order by id desc limit %s",
+            (page.before, page.limit + 1),
+        ).fetchall()
+    items = rows[: page.limit]
+    return VehiclePage(
+        items=items, next=items[-1].id if len(rows) > page.limit else None
+    )
+
+
+@router.get("/{vehicle_id}")
+def read_vehicle(vehicle_id: Id, database: Database) -> VehicleOut:
+    with database.cursor(row_factory=class_row(VehicleOut)) as cursor:
+        vehicle = cursor.execute(
+            "select id, number, model, manual_version, status, station from vehicle"
+            " where id = %s",
+            (vehicle_id,),
+        ).fetchone()
+    if vehicle is None:
+        raise PlantError("vehicle_not_found")
+    return vehicle

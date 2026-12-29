@@ -2,7 +2,7 @@
 
 The rules of the plant are in [domain.md](domain.md). This page shows the parts of the system, and which ones exist.
 
-**Today only the database exists.** Everything with a dashed border is planned. The agent that will investigate problems,
+**Today the database exists, and the first part of the API: create and list vehicles.** Everything with a dashed border is planned. The agent that will investigate problems,
 with its own user `worker`, is not drawn yet: rule 7 of [domain.md](domain.md) already limits it.
 
 ```mermaid
@@ -34,16 +34,16 @@ flowchart TB
 
     classDef today fill:#1f6f43,stroke:#0f3d24,color:#ffffff
     classDef later fill:#ffffff,stroke:#555555,color:#222222,stroke-dasharray:6 4
-    class database,exists today
-    class people,simulator,web,api,planned later
+    class database,api,exists today
+    class people,simulator,web,planned later
 ```
 
 It follows the container diagram of the [C4 model](https://c4model.com/diagrams/container), where a container is an
 application or a data store, not a Docker container.
 
 - **Database.** It has the tables, the main rules, the permissions of the user `app` and the indexes. Alembic applies its
-  migrations. The tests act as `app`, the user that the API will have.
-- **API.** The only way in for the web and the simulator. It will add the rules that `domain.md` assigns to it.
+  migrations. The tests act as `app`, the user of the API.
+- **API.** The only way in for the web and the simulator. It still has to add the rules that `domain.md` assigns to it.
 - **Web.** It will talk only to the API, never to the database.
 - **Simulator.** It will use the API without shortcuts, to prove that whole journeys work.
 
@@ -51,10 +51,10 @@ application or a data store, not a Docker container.
 
 | | Decision | Is it built? |
 |---|---|---|
-| 1 | [One application with PostgreSQL](decisions/0001-one-application-with-postgresql.md) | The database |
-| 2 | [The database enforces the main rules](decisions/0002-the-database-enforces-the-rules.md) | Yes, except rule 7 and the API that translates them |
-| 3 | [SQL with psycopg, without an ORM](decisions/0003-sql-without-an-orm.md) | In migrations, tests and measurements |
-| 4 | [One error format, with a fixed code](decisions/0004-one-error-format.md) | Not yet |
+| 1 | [One application with PostgreSQL](decisions/0001-one-application-with-postgresql.md) | The database and the first part of the API |
+| 2 | [The database enforces the main rules](decisions/0002-the-database-enforces-the-rules.md) | Yes, except rule 7 |
+| 3 | [SQL with psycopg, without an ORM](decisions/0003-sql-without-an-orm.md) | Yes |
+| 4 | [One error format, with a fixed code](decisions/0004-one-error-format.md) | Yes |
 | 5 | [After rework, the steps are marked again](decisions/0005-repeat-the-steps-after-rework.md) | Not yet |
 
 Each important decision has a short numbered file, an idea of
