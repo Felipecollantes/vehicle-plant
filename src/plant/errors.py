@@ -61,6 +61,21 @@ ERRORS = {
     "vehicle_open_defects": Kind(
         409, "The vehicle has open defects", "Resolve its open defects before moving it"
     ),
+    "vehicle_pending_steps": Kind(
+        409,
+        "The station has steps without marking",
+        "Mark every step of the station, also after returning from rework",
+    ),
+    "step_not_in_station": Kind(
+        409,
+        "The step is not one of the current station of the vehicle",
+        "Load the steps of the vehicle again",
+    ),
+    "step_completion_once": Kind(
+        409,
+        "The step is already marked in this visit to the station",
+        "Load the steps of the vehicle again",
+    ),
     "defect_vehicle_closed": Kind(
         409,
         "The vehicle does not accept defects",

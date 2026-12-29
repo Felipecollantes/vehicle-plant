@@ -2,7 +2,8 @@
 
 The rules of the plant are in [domain.md](domain.md). This page shows the parts of the system, and which ones exist.
 
-**Today the database exists, and the first part of the API: create and list vehicles.** Everything with a dashed border is planned. The agent that will investigate problems,
+**Today the database exists, and the first part of the API: create vehicles, mark their steps
+and move them.** Everything with a dashed border is planned. The agent that will investigate problems,
 with its own user `worker`, is not drawn yet: rule 7 of [domain.md](domain.md) already limits it.
 
 ```mermaid
@@ -55,7 +56,7 @@ application or a data store, not a Docker container.
 | 2 | [The database enforces the main rules](decisions/0002-the-database-enforces-the-rules.md) | Yes, except rule 7 |
 | 3 | [SQL with psycopg, without an ORM](decisions/0003-sql-without-an-orm.md) | Yes |
 | 4 | [One error format, with a fixed code](decisions/0004-one-error-format.md) | Yes |
-| 5 | [After rework, the steps are marked again](decisions/0005-repeat-the-steps-after-rework.md) | Not yet |
+| 5 | [After rework, the steps are marked again](decisions/0005-repeat-the-steps-after-rework.md) | Yes |
 
 Each important decision has a short numbered file, an idea of
 [Michael Nygard](https://www.cognitect.com/blog/2011/11/15/documenting-architecture-decisions). If one is reversed, its

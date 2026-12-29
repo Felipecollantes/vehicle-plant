@@ -49,12 +49,6 @@ def connect_as_app(address: str) -> Connection:
 
 
 @pytest.fixture
-def owner(database: str) -> Iterator[Connection]:
-    with closing(connect(database)) as connection:
-        yield connection
-
-
-@pytest.fixture
 def app(database: str) -> Iterator[Connection]:
     with closing(connect_as_app(database)) as connection:
         yield connection
@@ -601,6 +595,100 @@ def test_nothing_refers_to_a_vehicle_or_step_that_does_not_exist(
     assert constraint_of(error) == constraint
 
 
+def visits_of(connection: Connection, vehicle: int) -> list[tuple[object, ...]]:
+    return connection.execute(
+        "select step_id, visit from step_completion where vehicle_id = %s order by id",
+        (vehicle,),
+    ).fetchall()
+
+
+def mark(connection: Connection, vehicle: int, step: int) -> None:
+    connection.execute(
+        "insert into step_completion (vehicle_id, step_id, completed_by)"
+        " values (%s, %s, 'operator-1')",
+        (vehicle, step),
+    )
+
+
+def test_each_entry_to_a_station_is_another_visit(app: Connection) -> None:
+    vehicle = vehicle_in(app, "planned")
+    seen = []
+    for place in [*LINE[:2], ("in_rework", 2), ("in_assembly", 2), *TESTED[2:]]:
+        move(app, vehicle, *place)
+        seen.append(
+            new_id(app, "select visit::bigint from vehicle where id = %s", vehicle)
+        )
+    # Neither rework, nor the bench, nor quality are a visit to a station.
+    assert seen == [1, 2, 2, 3, 4, 5, 6, 6, 6]
+
+
+def test_a_step_is_marked_once_in_each_visit(app: Connection) -> None:
+    vehicle = vehicle_at(app, 1)
+    mark(app, vehicle, 1)
+    with pytest.raises(errors.UniqueViolation) as error:
+        mark(app, vehicle, 1)
+    assert constraint_of(error) == "step_completion_once"
+    mark(app, vehicle, 2)
+    move(app, vehicle, "in_rework", 1)
+    move(app, vehicle, "in_assembly", 1)
+    mark(app, vehicle, 1)
+    assert visits_of(app, vehicle) == [(1, 1), (2, 1), (1, 2)]
+
+
+def test_a_defect_does_not_start_another_visit(app: Connection) -> None:
+    vehicle = vehicle_at(app, 1)
+    mark(app, vehicle, 1)
+    open_defect(app, vehicle)
+    # The new mark would be accepted if the vehicle were in another visit.
+    with pytest.raises(errors.UniqueViolation) as error:
+        mark(app, vehicle, 1)
+    assert constraint_of(error) == "step_completion_once"
+
+
+def test_a_mark_does_not_take_the_visit_of_another_vehicle(app: Connection) -> None:
+    vehicle_in(app, "in_testing", number="V-002")
+    vehicle = vehicle_at(app, 1)
+    mark(app, vehicle, 1)
+    assert visits_of(app, vehicle) == [(1, 1)]
+
+
+def test_the_marks_from_before_the_visits_are_kept(empty_database: str) -> None:
+    configuration = Config("alembic.ini")
+    command.upgrade(configuration, "0005")
+    with closing(connect(empty_database)) as owner:
+        vehicle = vehicle_at(owner, 1)
+        owner.execute(
+            "insert into step (station, description, manual_section)"
+            " values (1, 'Fit the door', 'M2 §3.4')"
+        )
+        mark(owner, vehicle, 1)
+        command.upgrade(configuration, "0006")
+        assert visits_of(owner, vehicle) == [(1, 0)]
+
+
+def test_every_station_has_steps(owner: Connection) -> None:
+    stations = owner.execute("select station, count(*) from step group by 1 order by 1")
+    assert stations.fetchall() == [(station, 2) for station in range(1, 6)]
+
+
+def test_going_back_only_removes_its_own_steps(owner: Connection) -> None:
+    owner.execute(
+        "insert into step (station, description, manual_section)"
+        " values (1, 'Montar los frenos', 'M1 §2.2'), (2, 'Montar los frenos', 'M9')"
+    )
+    command.downgrade(Config("alembic.ini"), "0006")
+    left = owner.execute("select station, manual_section from step order by station")
+    assert left.fetchall() == [(1, "M1 §2.2"), (2, "M9")]
+
+
+def test_going_back_does_not_lose_the_marks(app: Connection) -> None:
+    vehicle = vehicle_at(app, 1)
+    mark(app, vehicle, 1)
+    with pytest.raises(Exception, match="step_completion_step_id_fkey"):
+        command.downgrade(Config("alembic.ini"), "0006")
+    assert visits_of(app, vehicle) == [(1, 1)]
+
+
 # A temporary table hides the real one, so the guards must name the schema.
 
 
@@ -613,6 +701,15 @@ def test_temporary_table_does_not_hide_the_open_defects(
     with pytest.raises(errors.CheckViolation) as error:
         move(owner, vehicle, "in_assembly", 3)
     assert constraint_of(error) == "vehicle_open_defects"
+
+
+def test_temporary_table_does_not_hide_the_visit(
+    app: Connection, owner: Connection
+) -> None:
+    vehicle = vehicle_at(app, 2)
+    owner.execute("create temporary table vehicle (like public.vehicle)")
+    mark(owner, vehicle, 3)
+    assert visits_of(owner, vehicle) == [(3, 2)]
 
 
 def test_temporary_table_does_not_hide_the_closed_vehicle(
@@ -796,7 +893,7 @@ def test_app_marks_steps_and_writes_the_log(app: Connection, owner: Connection) 
     )
     app.execute(
         "insert into step_completion (vehicle_id, step_id, completed_by)"
-        " select %s, id, 'operator-1' from step",
+        " select %s, id, 'operator-1' from step where description = 'Fit the door'",
         (vehicle,),
     )
     app.execute(
@@ -844,6 +941,11 @@ def test_app_marks_steps_and_writes_the_log(app: Connection, owner: Connection) 
         "update audit_log set actor = 'nobody'",
         "delete from audit_log",
         "truncate audit_log",
+        "update vehicle set visit = 9",
+        (
+            "insert into step_completion (vehicle_id, step_id, completed_by, visit)"
+            " values (1, 1, 'nobody', 9)"
+        ),
         "update step_completion set completed_by = 'nobody'",
         "delete from step_completion",
         "truncate step_completion",

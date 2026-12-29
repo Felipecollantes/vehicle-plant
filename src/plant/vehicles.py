@@ -56,6 +56,8 @@ class VehicleOut(BaseModel):
     manual_version: str
     status: str
     station: int
+    # How many times it has entered a station: marks of other visits do not count.
+    visit: int
 
 
 class VehiclePage(BaseModel):
@@ -77,7 +79,7 @@ def create_vehicle(new: VehicleIn, database: Database) -> VehicleOut:
     with database.cursor(row_factory=class_row(VehicleOut)) as cursor:
         vehicle = cursor.execute(
             "insert into vehicle (number, model, manual_version) values (%s, %s, %s)"
-            " returning id, number, model, manual_version, status, station",
+            " returning id, number, model, manual_version, status, station, visit",
             (new.number, new.model, new.manual_version),
         ).fetchone()
     if vehicle is None:
@@ -92,7 +94,7 @@ def list_vehicles(database: Database, page: Annotated[PageIn, Query()]) -> Vehic
     with database.cursor(row_factory=class_row(VehicleOut)) as cursor:
         # One more than asked says whether there is another page.
         rows = cursor.execute(
-            "select id, number, model, manual_version, status, station from vehicle"
+            "select id, number, model, manual_version, status, station, visit from vehicle"
             " where id < %s order by id desc limit %s",
             (page.before, page.limit + 1),
         ).fetchall()
@@ -106,7 +108,7 @@ def list_vehicles(database: Database, page: Annotated[PageIn, Query()]) -> Vehic
 def read_vehicle(vehicle_id: Id, database: Database) -> VehicleOut:
     with database.cursor(row_factory=class_row(VehicleOut)) as cursor:
         vehicle = cursor.execute(
-            "select id, number, model, manual_version, status, station from vehicle"
+            "select id, number, model, manual_version, status, station, visit from vehicle"
             " where id = %s",
             (vehicle_id,),
         ).fetchone()
