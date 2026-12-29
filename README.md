@@ -133,8 +133,8 @@ delete the database and load it.
 
 ```sh
 DATABASE_URL="postgresql://postgres:postgres@localhost:5433/postgres?options=-c%20role%3Dapp" \
-  uv run --locked uvicorn plant.api:app --no-access-log
-uv run --locked python performance/api.py localhost:8000
+  uv run --locked uvicorn plant.api:app --no-access-log --port 8001
+uv run --locked python performance/api.py
 ```
 
 Delete that database, and only that one:

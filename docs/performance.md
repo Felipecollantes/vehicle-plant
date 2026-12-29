@@ -73,7 +73,7 @@ of every 100 requests do not exceed.
 | A page in the middle | 13 ms | 62 ms | 196 ms |
 | One vehicle | 13 ms | 62 ms | 147 ms |
 | The steps of one in assembly | 14 ms | 62 ms | 162 ms |
-| Its defects | 15 ms | 70 ms | 175 ms |
+| Its defects, with one or none | 15 ms | 70 ms | 175 ms |
 | Create a vehicle | 20 ms | 83 ms | 180 ms |
 
 No request failed. The times vary with whatever else the computer does: in two earlier runs, the first page with 100 at
@@ -81,7 +81,8 @@ once took 316 and 320 ms.
 
 **The limit.** The API answers between 626 and 894 requests per second, the same with 8 at once as with 100: with more
 people, each one waits longer. Its process used 1.2 cores all the time. A second process answered between 8 % and 24 %
-more with 40 and 100 at once, so it is not the only limit. We have not found the other: the script, the API and
+more with 40 and 100 at once, so it is not the only limit. To repeat both: read the processor time of the process in
+`/proc` every eight seconds, and start the API with `--workers 2`. We have not found the other: the script, the API and
 PostgreSQL shared the same computer.
 
 ## What this does not measure
