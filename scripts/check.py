@@ -39,7 +39,7 @@ MAX_JAVASCRIPT = 150_000  # compressed bytes that the first screen loads
 # Files that judge the work, state its rules, instruct an agent or run by themselves.
 PROTECTED = """
     scripts/check.py *AGENTS.md *CLAUDE.md rules/* prompts/* docs/domain.md
-    .githooks/* *.claude/* *.codex/* *.mcp.json *.vscode/* orca.yaml
+    .githooks/* *.gitignore *.claude/* *.codex/* *.mcp.json *.vscode/* orca.yaml
     *pyproject.toml *conftest.py *pytest.* *tox.ini *setup.cfg *ruff.toml *ty.toml *uv.toml
     *package.json *.npmrc *playwright.config.* *biome.json* *tsconfig*.json *-snapshots/*
 """
@@ -196,12 +196,18 @@ def ask_permission(before: Texts, now: Texts) -> str:
 def check_web() -> str:
     """Return packages from an unofficial address, and a first screen that is too heavy."""
     problems = ""
-    lock = json.loads(Path("web/package-lock.json").read_text("utf-8"))
-    for place, package in lock["packages"].items():
+    try:
+        lock = json.loads(Path("web/package-lock.json").read_text("utf-8"))
+        packages = lock["packages"]
+    except (OSError, ValueError, KeyError) as error:
+        return f"web/package-lock.json cannot be read: {error!r}"
+    for place, package in packages.items():
         name = place.rpartition("node_modules/")[2]
         file = f"{name.rpartition('/')[2]}-{package.get('version')}.tgz"
         official = f"https://registry.npmjs.org/{name}/-/{file}"
-        if name and package.get("resolved") != official:
+        # One that travels inside another has no address of its own.
+        is_inside = package.get("inBundle") and place.count("node_modules/") > 1
+        if name and package.get("resolved", is_inside and official) != official:
             problems += f"Not the official address: {place}\n"
     page = Path("web/dist/index.html")
     scripts = re.findall(r'"/?([^"]+\.js)"', page.read_text()) if page.is_file() else []

@@ -3,8 +3,11 @@
   "name": "vehicle-plant-web",
   "type": "module",
   "dependencies": {
+    "@tanstack/react-router": "1.171.0",
+    "i18next": "27.2.16",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "react-i18next": "18.0.4"
   },
   "overrides": {
     "openapi-typescript": {
@@ -17,18 +20,20 @@
     "@biomejs/biome": "2.6.11",
     "@playwright/test": "1.66.1",
     "@rolldown/plugin-babel": "0.3.2",
+    "@tailwindcss/vite": "4.3.5",
     "@types/node": "24.19.5",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.3.1",
     "babel-plugin-react-compiler": "1.0.0",
     "openapi-typescript": "7.13.0",
+    "tailwindcss": "4.3.5",
     "typescript": "6.0.3",
     "vite": "8.4.4"
   },
   "scripts": {
     "style": "biome check --error-on-warnings",
-    "types": "tsc",
+    "types": "tsc && tsc -p tsconfig.node.json",
     "client": "openapi-typescript openapi.json -o src/schema.d.ts",
     "build": "vite build",
     "tests": "playwright test",
