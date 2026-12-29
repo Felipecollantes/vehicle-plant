@@ -76,6 +76,21 @@ def test_the_api_has_only_the_permissions_of_app(client: TestClient) -> None:
     assert client.get("/api/vehicles").status_code == 200
 
 
+def test_every_connection_notices_a_silent_cut(client: TestClient) -> None:
+    assert client.get("/api/vehicles").status_code == 200
+    with app.state.pool.connection() as connection:
+        used = connection.info.get_parameters()
+    # In seconds, except the last one, in milliseconds.
+    expected = {
+        "connect_timeout": "5",
+        "keepalives_idle": "4",
+        "keepalives_interval": "2",
+        "keepalives_count": "3",
+        "tcp_user_timeout": "10000",
+    }
+    assert {name: used.get(name) for name in expected} == expected
+
+
 def test_the_list_gives_the_newest_first_in_pages(client: TestClient) -> None:
     assert client.get("/api/vehicles").json() == {"items": [], "next": None}
     for number in range(1, 6):
@@ -116,7 +131,6 @@ def test_an_unexpected_error_saves_nothing_and_shows_nothing_internal(
 ) -> None:
     caplog.set_level(logging.INFO)
     owner.execute("revoke insert on audit_log from app")
-    owner.execute("revoke insert (vehicle_id, actor, action) on audit_log from app")
     answer = client.post("/api/vehicles", json=NEW)
     found = problem(answer, "internal_error")
     assert "audit_log" not in answer.text

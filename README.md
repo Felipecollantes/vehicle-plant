@@ -41,6 +41,8 @@ the password you gave to `app`:
 DATABASE_URL=postgresql://app:<password>@localhost:5432/postgres
 ```
 
+Inside an address, some signs of the password are written differently: `@` is `%40`, `/` is `%2F` and `%` is `%25`.
+
 ```sh
 uv run --locked --env-file ~/plant.env uvicorn plant.api:app --no-access-log
 ```
