@@ -41,11 +41,19 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: 0.12.7 # the same as on your computer
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24.24.0 # the same as on your computer
+      - name: Web and its browsers
+        working-directory: proposal
+        run: |
+          npm --prefix web ci
+          npm --prefix web exec -- playwright install --with-deps chromium webkit
       - name: Check
         working-directory: proposal
         env:
           BASE_REF: ${{ github.event.pull_request.base.sha }}
-          ALLOWED: ok-18f2864b1776
+          ALLOWED: ok-2fdada404053
         run: |
           uv lock --check --refresh
           uv run --project . --locked ../guard/scripts/check.py
