@@ -52,6 +52,8 @@ uv run --locked python performance/load.py
 uv run --locked python performance/measure.py
 ```
 
+To see how it was without the indexes, run `alembic downgrade 0003` with the same address, and measure again.
+
 Delete that database, and only that one:
 
 ```sh

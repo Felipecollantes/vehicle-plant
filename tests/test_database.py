@@ -907,3 +907,23 @@ def test_stopped_vehicles_are_counted_once_and_without_the_scrapped(
     queries = runpy.run_path("performance/measure.py")["QUERIES"]
     stopped = app.execute(queries["Stopped vehicles by station"]).fetchall()
     assert stopped == [(1, 1), (5, 2)]
+
+
+@pytest.mark.parametrize(
+    ("name", "indexes"),
+    [
+        ("Stopped vehicles by station", {"vehicle_unfinished", "defect_open"}),
+        ("History of a vehicle", {"audit_log_vehicle"}),
+        ("Defects of a vehicle", {"defect_vehicle"}),
+    ],
+)
+def test_each_query_has_the_indexes_it_needs(
+    owner: Connection, name: str, indexes: set[str]
+) -> None:
+    query = runpy.run_path("performance/measure.py")["QUERIES"][name]
+    # With so few rows PostgreSQL would rather read the whole table.
+    owner.execute("set enable_seqscan = off")
+    plan = owner.execute(f"explain {query}".encode(), {"vehicle": 1}).fetchall()
+    text = "\n".join(str(line) for (line,) in plan)
+    assert {index for index in indexes if index in text} == indexes
+    assert "Seq Scan" not in text
