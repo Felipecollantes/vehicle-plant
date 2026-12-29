@@ -3,7 +3,7 @@
 The rules of the plant are in [domain.md](domain.md). This page shows the parts of the system, and which ones exist.
 
 **Today the database exists, and the first part of the API: create vehicles, mark their
-steps, move them and keep their defects. The simulator uses it.** Everything with a dashed border is planned. The agent that will investigate problems,
+steps, move them and keep their defects. The simulator uses it, and the web has its first page, still without data.** Everything with a dashed border is planned. The agent that will investigate problems,
 with its own user `worker`, is not drawn yet: rule 7 of [domain.md](domain.md) already limits it.
 
 ```mermaid
@@ -45,7 +45,7 @@ application or a data store, not a Docker container.
 - **Database.** It has the tables, the main rules, the permissions of the user `app` and the indexes. Alembic applies its
   migrations. The tests act as `app`, the user of the API.
 - **API.** The only way in for the web and the simulator. It still has to add the rules that `domain.md` assigns to it.
-- **Web.** It will talk only to the API, never to the database.
+- **Web.** Python serves its files, so there is no second server. It will talk only to the API, never to the database.
 - **Simulator.** It uses the API without shortcuts, to prove that whole journeys work.
 
 ## Decisions

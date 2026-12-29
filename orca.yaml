@@ -1,4 +1,5 @@
 scripts:
   setup: |
     uv sync
+    npm --prefix web ci
 setupAgentStartupPolicy: wait-for-setup

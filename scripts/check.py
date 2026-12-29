@@ -4,6 +4,8 @@ Run it from the folder you want to check.
 """
 
 import ast
+import gzip
+import json
 import os
 import re
 import subprocess
@@ -24,19 +26,30 @@ COMMANDS = {
     # -B: do not keep a compiled copy that could outlive a quick change.
     "tests": ["python -BPm pytest -q"],
 }
+COMMANDS["style"] += ["npm --prefix web run style"]
+COMMANDS["types"] += [
+    "python -m plant.contract --check",
+    "npm --prefix web run client",
+    "npm --prefix web run types",
+]
+COMMANDS["tests"] += ["npm --prefix web run build", "npm --prefix web run tests"]
+MAX_JAVASCRIPT = 150_000  # compressed bytes that the first screen loads
 # Files that judge the work, state its rules, instruct an agent or run by themselves.
 PROTECTED = """
     scripts/check.py *AGENTS.md *CLAUDE.md rules/* prompts/* docs/domain.md
     .githooks/* *.claude/* *.codex/* *.mcp.json *.vscode/* orca.yaml
     *pyproject.toml *conftest.py *pytest.* *tox.ini *setup.cfg *ruff.toml *ty.toml *uv.toml
+    *package.json *.npmrc *playwright.config.* *biome.json* *tsconfig*.json *-snapshots/*
 """
 # In a project file, a new version needs no permission; a new name does.
-EXACT_VERSION = re.compile(r'(?<===)[\w.]+(?=")')
+EXACT_VERSION = re.compile(r'(?<===)[\w.]+(?=")|(?<=": ")\d+\.\d+\.\d[\w.+-]*(?=")')
 TEST_FILE = re.compile(r"(.*/)?test_\w+\.py")
 # Comments and calls that switch off a rule or a test.
 SWITCHED_OFF = re.compile(
     r"#\s*(?:noqa|ruff:|(?:type|ty):\s*ignore).*"
     r"|\bpytest\.(?:mark\.)?(?:skip|xfail).*"
+    r"|(?:biome-ignore|@ts-[ein]).*"
+    r"|\b(?:test|describe)\.(?:skip|only|fixme|fail|slow|setTimeout|configure)\b.*"
 )
 # Basic patterns; they do not replace a dedicated tool.
 SECRETS = re.compile(
@@ -118,7 +131,16 @@ def find_expectations(name: str, text: str) -> list[str]:
 
 
 def find_switched_off(name: str, text: str) -> list[str]:
-    return SWITCHED_OFF.findall(text) if name.endswith(".py") else []
+    return SWITCHED_OFF.findall(text) if name.endswith((".py", ".ts", ".tsx")) else []
+
+
+def find_browser_tests(name: str, text: str) -> list[str]:
+    """Return what the helpers of a Playwright file expect, and each whole test."""
+    if not name.endswith(".spec.ts"):
+        return []
+    helpers, *tests = re.split(r"(?m)^(?=[ \t]*test\b)", text)
+    found = re.findall(r"(?s)\bexpect\b.*?;", helpers) + tests
+    return [re.sub(r"\s|,(?=\s*[)}\]])|[\s});]+$", "", each) for each in found]
 
 
 def lost(
@@ -144,7 +166,7 @@ def show_change(before: str, now: str) -> str:
 def changed_rules(name: str, before: str, now: str) -> str:
     if not any(fnmatch(name, pattern) for pattern in PROTECTED.split()):
         return ""
-    if name.endswith("pyproject.toml"):
+    if name.endswith(("pyproject.toml", "package.json")):
         before, now = (EXACT_VERSION.sub("", text) for text in (before, now))
     return show_change(before, now) if before != now or not before else ""
 
@@ -153,9 +175,12 @@ def ask_permission(before: Texts, now: Texts) -> str:
     """Show what only the person can accept, and the code that accepts exactly that."""
     checks = lost(before, now, find_expectations, "-")
     exceptions = lost(now, before, find_switched_off, "+")
+    browser = lost(before, now, find_browser_tests, "-")
     report, exact = "", ""
     for name in before:
         rules = changed_rules(name, before[name], now[name])
+        if browser[name]:
+            rules = show_change(before[name], now[name])
         if detail := rules + checks[name] + exceptions[name]:
             report += f"{name}\n{detail}"
             exact += f"{name}\0{before[name]}\0{now[name]}\0"
@@ -163,6 +188,25 @@ def ask_permission(before: Texts, now: Texts) -> str:
     if not report or os.environ.get("ALLOWED") == code:
         return ""
     return f"{report}If the person accepts all this: ALLOWED: {code}"
+
+
+def check_web() -> str:
+    """Return packages from an unofficial address, and a first screen that is too heavy."""
+    problems = ""
+    lock = json.loads(Path("web/package-lock.json").read_text("utf-8"))
+    for place, package in lock["packages"].items():
+        name = place.rpartition("node_modules/")[2]
+        file = f"{name.rpartition('/')[2]}-{package.get('version')}.tgz"
+        official = f"https://registry.npmjs.org/{name}/-/{file}"
+        if name and package.get("resolved") != official:
+            problems += f"Not the official address: {place}\n"
+    page = Path("web/dist/index.html")
+    scripts = re.findall(r'"/?([^"]+\.js)"', page.read_text()) if page.is_file() else []
+    files = [(page.parent / each).read_bytes() for each in scripts]
+    size = sum(len(gzip.compress(file)) for file in files)
+    if size > MAX_JAVASCRIPT:
+        problems += f"First screen: {size} bytes of JavaScript, over {MAX_JAVASCRIPT}\n"
+    return problems
 
 
 def main() -> None:
@@ -178,6 +222,7 @@ def main() -> None:
         "permission": ask_permission(*read_changes(files)),
     }
     failures |= {name: first_failure(commands) for name, commands in COMMANDS.items()}
+    failures["web"] = check_web()
     for name, detail in failures.items():
         print(f"FAIL {name}\n{detail}" if detail else f"PASS {name}")
 

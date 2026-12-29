@@ -1,0 +1,91 @@
+{
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  "vcs": {
+    "enabled": true,
+    "clientKind": "git",
+    "useIgnoreFile": true,
+    "root": ".."
+  },
+  "files": {
+    "includes": ["**", "!src/schema.d.ts", "!dist", "!openapi.json"]
+  },
+  "formatter": {
+    "indentStyle": "space"
+  },
+  "linter": {
+    "domains": {
+      "react": "recommended",
+      "playwright": "all"
+    },
+    "rules": {
+      "complexity": {
+        "noExcessiveCognitiveComplexity": "error",
+        "noExcessiveLinesPerFunction": {
+          "level": "error",
+          "options": {
+            "maxLines": 80
+          }
+        }
+      },
+      "correctness": {
+        "noNestedComponentDefinitions": "error"
+      },
+      "performance": {
+        "noNamespaceImport": "error"
+      },
+      "style": {
+        "noNonNullAssertion": "error",
+        "noRestrictedGlobals": {
+          "level": "error",
+          "options": {
+            "deniedGlobals": {
+              "fetch": "Use the generated client"
+            }
+          }
+        },
+        "noRestrictedImports": {
+          "level": "error",
+          "options": {
+            "paths": {
+              "react": {
+                "importNames": [
+                  "default",
+                  "useEffect",
+                  "useMemo",
+                  "useCallback"
+                ],
+                "message": "Read rules/react.md first"
+              }
+            }
+          }
+        },
+        "noJsxLiterals": "error",
+        "noNestedTernary": "error",
+        "noParameterAssign": "error",
+        "noDefaultExport": "error"
+      },
+      "suspicious": {
+        "useExpect": "error",
+        "noConsole": "error",
+        "noEmptyBlockStatements": "error",
+        "noImportCycles": "error"
+      },
+      "nursery": {
+        "useReactCompiler": "error",
+        "noFloatingPromises": "error"
+      }
+    }
+  },
+  "overrides": [
+    {
+      "includes": ["*.config.ts"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noDefaultExport": "off"
+          }
+        }
+      }
+    }
+  ]
+}

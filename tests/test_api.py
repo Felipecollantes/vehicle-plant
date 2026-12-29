@@ -46,6 +46,14 @@ def lines(caplog: pytest.LogCaptureFixture) -> list[dict[str, object]]:
     return [json.loads(formatter.format(each)) for each in ours]
 
 
+def test_a_long_answer_travels_compressed(client: TestClient) -> None:
+    for number in range(10):
+        client.post("/api/vehicles", json=NEW | {"number": f"V-{number}"})
+    answer = client.get("/api/vehicles", headers={"Accept-Encoding": "gzip"})
+    assert answer.headers["content-encoding"] == "gzip"
+    assert len(answer.json()["items"]) == 10
+
+
 def test_a_new_vehicle_is_planned_and_noted(
     client: TestClient, owner: Connection
 ) -> None:
