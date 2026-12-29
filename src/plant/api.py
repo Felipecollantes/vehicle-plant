@@ -9,7 +9,7 @@ from typing import Any
 from fastapi import APIRouter, FastAPI
 from fastapi.openapi.utils import get_openapi
 
-from plant import errors, logs, vehicles
+from plant import errors, journey, logs, vehicles
 from plant.database import create_pool
 
 MAX_BODY_BYTES = 64 * 1024
@@ -48,4 +48,5 @@ errors.install(app)
 # Here and not in `app`: there it would answer after `follow_request`, without our shape.
 api = APIRouter(prefix="/api", max_body_size=MAX_BODY_BYTES)
 api.include_router(vehicles.router)
+api.include_router(journey.router)
 app.include_router(api)

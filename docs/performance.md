@@ -63,9 +63,10 @@ The query of stopped vehicles must say the same as its index and as `docs/domain
 
 ## What this does not measure
 
-The API, the network, the disk of a real server, and more than eight people. The invented log does not tell the rework of a vehicle, and
-`step_completion` is empty: its indexes will come with the queries that need them. These indexes stop writes while they
-are created; in a plant already working they would be created with `concurrently`.
+The API, the network, the disk of a real server, and more than eight people. The invented log does not tell the rework
+of a vehicle, and `step_completion` is empty: its index `step_completion_once` and the reading of the steps before each
+move are not measured yet. These indexes stop writes while they are created; in a plant already working they would be
+created with `concurrently`.
 
 Sources (PostgreSQL 18, read 2026-12-29), under postgresql.org/docs/18/: ddl-constraints.html, indexes-partial.html,
 ddl-partitioning.html, populate.html, sql-createindex.html.
