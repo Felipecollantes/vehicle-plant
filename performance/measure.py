@@ -16,8 +16,8 @@ MINIMUM_RUNS = 20
 PEOPLE = (1, 8)
 
 QUERIES = {
-    # Rule 3 leaves no open defect on a vehicle ready for sale. Saying so here lets
-    # PostgreSQL use the index of unfinished vehicles and skip the other 98%.
+    # The definition of docs/domain.md, written like the index `vehicle_unfinished`:
+    # that lets PostgreSQL skip the 98% of the vehicles.
     "Stopped vehicles by station": """
 select station, count(*) from vehicle
 where status not in ('ready_for_sale', 'scrapped') and exists (

@@ -37,7 +37,7 @@ Nothing else. To leave `planned`, or to go from rework back to assembly, resolve
 
 ## Stopped vehicles
 
-A vehicle is **stopped** when it has at least one open defect and is not `scrapped`. A vehicle on hold without open defects is not stopped: `test_stopped_vehicles_are_counted_once_and_without_the_scrapped`.
+A vehicle is **stopped** when it has at least one open defect and is neither `scrapped` nor `ready_for_sale`. Rule 3 allows no open defect on one that is ready for sale; if it ever existed, it would be a broken rule, not a stopped vehicle. A vehicle on hold without open defects is not stopped: `test_stopped_vehicles_are_counted_once_and_without_the_scrapped`.
 
 ## What the application can do
 
