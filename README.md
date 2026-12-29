@@ -44,8 +44,8 @@ uv run --locked scripts/check.py
 ## Remove the rules one by one
 
 Run it after changing a rule or its tests. It removes the rules of the migrations one by one, each from a copy of the
-project, runs the tests of the database and lists the rules that no test misses. Needs the database running and about
-seven minutes.
+project, runs the tests of the database and lists the rules that no test misses. Needs the database running and between
+7 and 15 minutes, depending on how busy the computer is.
 
 ```sh
 uv run --locked scripts/remove_rules.py
