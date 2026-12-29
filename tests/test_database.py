@@ -753,6 +753,20 @@ def test_downgrade_of_the_permissions_leaves_app_without_any(owner: Connection) 
     assert permissions_of_app(owner) == ([], [])
 
 
+def test_only_what_is_filled_in_later_can_be_empty(owner: Connection) -> None:
+    # The guards compare values, and an empty one is neither equal nor different.
+    can_be_empty = owner.execute(
+        "select table_name::text, column_name::text from information_schema.columns"
+        " where table_schema = 'public' and is_nullable = 'YES' order by 1, 2"
+    ).fetchall()
+    assert can_be_empty == [
+        ("defect", "component"),
+        ("defect", "kind"),
+        ("defect", "photo"),
+        ("defect", "severity"),
+    ]
+
+
 def test_app_owns_nothing_and_has_no_special_powers(owner: Connection) -> None:
     owned = owner.execute(
         "select classid::regclass::text, objid from pg_shdepend"

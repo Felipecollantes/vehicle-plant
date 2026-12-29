@@ -41,6 +41,17 @@ server, set `TEST_DATABASE_URL`.
 uv run --locked scripts/check.py
 ```
 
+## Remove the rules one by one
+
+Run it after changing a rule or its tests. It removes each rule of the migrations from a copy of the project, runs the
+tests of the database and lists the rules that no test misses. Needs the database running and a few minutes.
+
+```sh
+uv run --locked scripts/remove_rules.py
+```
+
+It only knows the kinds of rule listed in `RULES`, at the top of the script. A new kind has to be added there.
+
 ## Measure with a high load
 
 Needs Docker, 5 GB of disk and a few minutes. It starts another database, on port 5433 and limited to 2 GB of memory,
