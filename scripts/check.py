@@ -24,9 +24,9 @@ COMMANDS = {
     # -B: do not keep a compiled copy that could outlive a quick change.
     "tests": ["python -BPm pytest -q"],
 }
-# Files that judge the work, instruct an agent or run by themselves.
+# Files that judge the work, state its rules, instruct an agent or run by themselves.
 PROTECTED = """
-    scripts/check.py *AGENTS.md *CLAUDE.md rules/* prompts/*
+    scripts/check.py *AGENTS.md *CLAUDE.md rules/* prompts/* docs/domain.md
     .githooks/* *.claude/* *.codex/* *.mcp.json *.vscode/* orca.yaml
     *pyproject.toml *conftest.py *pytest.* *tox.ini *setup.cfg *ruff.toml *ty.toml *uv.toml
 """
@@ -42,6 +42,9 @@ SWITCHED_OFF = re.compile(
 SECRETS = re.compile(
     rb"AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY-----|\bsk-[\w-]{20,}"
     rb"|\bgh[pousr]_[A-Za-z0-9]{36}|\bgithub_pat_\w{22,}"
+    # A password inside an address, unless it is a placeholder or the address is local.
+    rb"|://[^\s:/@]*:(?![${<])[^\s/@\"'`]{8,}@"
+    rb"(?!(?:localhost|127\.0\.0\.1|\[::1\]|db|host\.docker\.internal)(?![\w.,-]))"
 )
 
 type Texts = dict[str, str]
