@@ -1,5 +1,6 @@
 A vehicle assembly plant: vehicles move from station to station, and none advances with an open defect. For now it is a
-PostgreSQL database and an API that creates vehicles, marks their steps, moves them and keeps their defects. `docs/domain.md` says which rules are already enforced
+PostgreSQL database, an API that creates vehicles, marks their steps, moves them and keeps their defects, and a simulator
+that takes vehicles through the whole plant. `docs/domain.md` says which rules are already enforced
 and which are pending; `docs/errors.md`, every error that the API can answer with.
 [docs/architecture.md](docs/architecture.md) shows the main parts, what exists and what is planned, and why.
 
@@ -57,11 +58,28 @@ After changing the list of errors, write its document again:
 uv run --locked python -m plant.errors
 ```
 
-`web/openapi.json` is the contract of the API, for whoever uses it. After changing a route, write it again; with `--check`
-it only says whether it is out of date:
+`web/openapi.json` is the contract of the API, for whoever uses it. After changing a route, a model or the
+list of errors, write it again; with `--check` it only says whether it is out of date:
 
 ```sh
 uv run --locked python -m plant.contract
+```
+
+## Launch the simulator
+
+Needs the API running. It takes twenty vehicles through the whole plant as a person would, only through the API. Some have
+a defect and are repaired; one keeps it open and stays stopped. It ends saying which one and why, or stops at the first
+answer it does not expect. It leaves its vehicles in the database, and no route deletes them.
+
+```sh
+uv run --locked python -m plant.simulator http://localhost:8000 7
+```
+
+The `7` is the seed: the same one repeats the same decisions, and another one takes other paths. To launch it again with the
+same database, change the start of the vehicle numbers with `--prefix`, here `SECOND`.
+
+```sh
+uv run --locked python -m plant.simulator http://localhost:8000 7 --prefix SECOND
 ```
 
 ## Check

@@ -1,6 +1,7 @@
 """Keep the OpenAPI contract in a file, for whoever uses the API.
 
-After changing a route, run `python -m plant.contract` to write web/openapi.json again.
+After changing a route, a model or the list of errors, run `python -m plant.contract`
+to write web/openapi.json again.
 """
 
 import argparse
