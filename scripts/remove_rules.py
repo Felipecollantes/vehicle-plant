@@ -46,7 +46,7 @@ RULES = {
 # If any of these is left when every known rule is gone, there is one we do not know.
 SIGNS = re.compile(
     r"\b(?:check \(|default |references |primary key|unique|exclude |raise |grant |revoke "
-    r"|create (?:trigger|constraint trigger|policy) )"
+    r"|create (?:or replace )?(?:constraint )?(?:trigger|policy) |row level security)"
 )
 COMMENT = re.compile(r"^\s*(?:--|#|\"\"\").*", re.MULTILINE)
 

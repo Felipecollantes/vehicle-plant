@@ -565,6 +565,15 @@ def test_invalid_defect_is_rejected(
     assert constraint_of(error) == constraint
 
 
+def test_app_cannot_report_a_defect_without_words(app: Connection) -> None:
+    vehicle = vehicle_in(app, "planned")
+    with pytest.raises(errors.CheckViolation) as error:
+        app.execute(
+            "insert into defect (vehicle_id, description) values (%s, '')", (vehicle,)
+        )
+    assert constraint_of(error) == "defect_description_check"
+
+
 def test_two_vehicles_do_not_share_a_number(app: Connection) -> None:
     vehicle_in(app, "planned", number="V-001")
     with pytest.raises(errors.UniqueViolation) as error:
