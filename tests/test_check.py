@@ -115,3 +115,49 @@ def test_the_web_uses_official_packages_and_opens_with_little_javascript(
     found = CHECK["check_web"]()
     assert found.startswith(problem)
     assert bool(found) == bool(problem)
+
+
+def test_a_broken_list_of_packages_is_explained(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write_web(tmp_path, "", b"")
+    monkeypatch.chdir(tmp_path)
+    lock = Path("web/package-lock.json")
+    for text in ("<<<<<<< HEAD\n", "{}"):
+        lock.write_text(text)
+        assert "cannot be read" in CHECK["check_web"]()
+    lock.unlink()
+    assert "cannot be read" in CHECK["check_web"]()
+
+
+def test_hiding_files_from_the_tools_asks_for_permission() -> None:
+    before, now = {".gitignore": "dist/\n"}, {".gitignore": "dist/\nweb/src/\n"}
+    assert "ALLOWED: ok-" in CHECK["ask_permission"](before, now)
+
+
+@pytest.mark.parametrize(
+    ("package", "is_official"),
+    [
+        ({"version": "1.0.0", "inBundle": True}, True),
+        ({"version": "1.0.0"}, False),
+        (
+            {"version": "1.0.0", "inBundle": True, "resolved": "https://a.example"},
+            False,
+        ),
+    ],
+)
+def test_only_a_package_inside_another_has_no_address(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    package: dict[str, object],
+    is_official: bool,
+) -> None:
+    write_web(tmp_path, "", b"")
+    monkeypatch.chdir(tmp_path)
+    for place, accepted in (
+        ("node_modules/a/node_modules/react", is_official),
+        ("node_modules/react", False),
+    ):
+        lock = json.dumps({"packages": {place: package}})
+        Path("web/package-lock.json").write_text(lock)
+        assert (CHECK["check_web"]() == "") == accepted
