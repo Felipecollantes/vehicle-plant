@@ -60,16 +60,84 @@ def test_all_the_rules_are_proven(run: Run) -> None:
     assert "3 rules removed, 0 without a test" in output
 
 
-def test_a_failure_by_chance_proves_nothing(run: Run, tmp_path: Path) -> None:
-    test = f"""
-    once = Path({str(tmp_path / "failed_once")!r})
-    if " unique" not in RULES and not once.exists():
-        once.touch()
-        raise ConnectionError
+ONE_RULE = """
+create table door (side text unique);
+def downgrade
 """
-    code, output = run(START + test, MIGRATION.replace("text not null", "text"))
+# A test that needs something prepared before it starts, like those of the database.
+PREPARED = """
+from pathlib import Path
+import pytest
+RULES = Path("migrations/versions/0001.py").read_text()
+BEFORE = Path({before!r})
+@pytest.fixture
+def database():
+    {prepare}
+def test_rules(database):
+    {check}
+"""
+
+
+@pytest.mark.parametrize(
+    ("prepare", "check", "answer"),
+    [
+        (
+            "pass",
+            'assert " unique" in RULES or BEFORE.exists() or BEFORE.touch()',
+            "BROKEN, test_rules does not fail again",
+        ),
+        (
+            "assert not BEFORE.exists()",
+            'assert " unique" in RULES or BEFORE.touch()',
+            "BROKEN, test_rules does not fail again",
+        ),
+        (
+            'assert " unique" in RULES',
+            "pass",
+            "BROKEN, the tests could not run",
+        ),
+        (
+            'assert " unique" in RULES, "InvalidForeignKey"',
+            "pass",
+            "noticed by the migrations, which do not apply",
+        ),
+    ],
+)
+def test_only_a_test_that_fails_twice_proves_a_rule(
+    run: Run, tmp_path: Path, prepare: str, check: str, answer: str
+) -> None:
+    before = str(tmp_path / "before")
+    test = PREPARED.format(before=before, prepare=prepare, check=check)
+    code, output = run(test, ONE_RULE)
+    assert f"{answer}: unique" in output
+    assert code == (not answer.startswith("noticed"))
+
+
+def test_going_back_without_the_rule_does_not_count_as_a_proof(run: Run) -> None:
+    migration = """
+create index door_side on door (side);
+def downgrade
+drop index door_side;
+"""
+    test = '    assert "create index" in RULES or "drop index if exists door_side" in RULES'
+    code, output = run(START + test, migration)
     assert code == 1
-    assert "BROKEN, test_rules fails only sometimes: unique" in output
+    assert "UNNOTICED: create index" in output
+
+
+@pytest.mark.parametrize(
+    "rule",
+    [
+        "side text check (length(trim(lower(side))) > 0)",
+        "open boolean default true",
+        "exclude using gist (side with =)",
+    ],
+)
+def test_an_unknown_kind_of_rule_stops_the_script(run: Run, rule: str) -> None:
+    code, output = run(START + "    pass", f"{rule}\ndef downgrade\n")
+    assert str(code).startswith("Add this kind of rule to RULES:")
+    assert rule in str(code)
+    assert output == ""
 
 
 def test_nothing_is_removed_if_the_tests_already_fail(run: Run) -> None:

@@ -16,6 +16,7 @@ from typing import NamedTuple
 AT_ONCE = 4
 MIGRATIONS = "migrations/versions"
 TESTS = "tests/test_database.py"
+FAILED = re.compile(r"^FAILED \S+::(\w+)", re.MULTILINE)
 
 # What a rule looks like in a migration, and what is left when it is removed.
 RULES = {
@@ -41,6 +42,13 @@ RULES = {
     ),
 }
 
+# If any of these is left when every known rule is gone, there is one we do not know.
+SIGNS = re.compile(
+    r"\b(?:check \(|default |references |primary key|unique|exclude |raise |grant |revoke "
+    r"|create (?:trigger|constraint trigger|policy) )"
+)
+COMMENT = re.compile(r"^\s*(?:--|#|\"\"\").*", re.MULTILINE)
+
 
 class Removal(NamedTuple):
     file: str
@@ -58,6 +66,14 @@ def removals(file: str, text: str) -> Iterator[Removal]:
             place = f"{file}:{line} {text.splitlines()[line - 1].strip()}"
             without = text[: found.start()] + found.expand(rest) + text[found.end() :]
             yield Removal(file, f"{rule}\n  {place}", without)
+
+
+def find_unknown(text: str) -> str:
+    """Return the first line with a rule that this script does not know how to remove."""
+    rest = COMMENT.sub("", text[: text.index("def downgrade")])
+    for pattern in RULES:
+        rest = re.sub(pattern, "", rest)
+    return next((line.strip() for line in rest.splitlines() if SIGNS.search(line)), "")
 
 
 def run_tests(project: Path, *which: str) -> str:
@@ -82,12 +98,12 @@ def who_notices(removal: Removal) -> str:
             return "UNNOTICED"
         if "InvalidForeignKey" in output:
             return "noticed by the migrations, which do not apply"
-        failed = re.search(r"^FAILED \S+::(\w+)", output, re.MULTILINE)
+        failed = FAILED.search(output)
         if not failed:
             return "BROKEN, the tests could not run"
         # Once could be chance: a slow computer or a lost connection.
-        if not run_tests(copy, f"{TESTS}::{failed[1]}"):
-            return f"BROKEN, {failed[1]} fails only sometimes"
+        if not FAILED.search(run_tests(copy, f"{TESTS}::{failed[1]}")):
+            return f"BROKEN, {failed[1]} does not fail again"
         return f"noticed by {failed[1]}"
 
 
@@ -95,6 +111,9 @@ def main() -> None:
     if output := run_tests(Path(), TESTS):
         sys.exit(f"The tests must pass before removing anything:\n{output}")
     files = sorted(Path(MIGRATIONS).glob("*.py"))
+    for file in files:
+        if line := find_unknown(file.read_text()):
+            sys.exit(f"Add this kind of rule to RULES: {file}: {line}")
     every = [each for file in files for each in removals(str(file), file.read_text())]
     unproven = 0
     with ThreadPoolExecutor(AT_ONCE) as pool:

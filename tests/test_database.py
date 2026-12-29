@@ -771,9 +771,10 @@ def test_the_database_numbers_every_row(owner: Connection) -> None:
     tables = owner.execute(
         "select relname::text, coalesce(indisprimary, false), attidentity::text"
         " from pg_class"
-        " join pg_attribute on attrelid = pg_class.oid and attname = 'id'"
+        " left join pg_attribute on attrelid = pg_class.oid and attname = 'id'"
         " left join pg_index on indrelid = pg_class.oid and indkey::text = attnum::text"
-        " where relkind = 'r' and relnamespace = 'public'::regnamespace order by 1"
+        " where relkind = 'r' and relnamespace = 'public'::regnamespace"
+        " and relname <> 'alembic_version' order by 1"
     ).fetchall()
     # "a": always, so nobody can choose the number.
     assert tables == [
