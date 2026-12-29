@@ -1,0 +1,20 @@
+# Its own project: deleting this database never touches the one used for work.
+name: vehicle-plant-performance
+services:
+  db:
+    image: postgres:18.7 # the same as in ../compose.yaml
+    command: postgres -c shared_buffers=512MB -c max_wal_size=8GB
+    environment:
+      POSTGRES_PASSWORD: postgres # only for this computer: the port is not open to the network
+    ports: ["127.0.0.1:5433:5432"]
+    # Less memory than data, as in a plant with years of history. No swap to hide it.
+    mem_limit: 2g
+    memswap_limit: 2g
+    shm_size: 256m
+    volumes: ["db:/var/lib/postgresql"]
+    healthcheck:
+      test: pg_isready -U postgres -h 127.0.0.1
+      interval: 2s
+      retries: 30
+volumes:
+  db:

@@ -35,6 +35,10 @@ The tests are in `tests/test_database.py`. **Pending** means that nothing enforc
 
 Nothing else. To leave `planned`, or to go from rework back to assembly, resolve the defect first. A defect of another vehicle does not matter: `test_defect_of_another_vehicle_does_not_stop_this_one`.
 
+## Stopped vehicles
+
+A vehicle is **stopped** when it has at least one open defect and is not `scrapped`. A vehicle on hold without open defects is not stopped: `test_stopped_vehicles_are_counted_once_and_without_the_scrapped`.
+
 ## What the application can do
 
 The user `app` owns nothing and creates nothing: `test_app_owns_nothing_and_has_no_special_powers`, `test_app_is_denied`. Its permissions are exactly these: `test_app_has_exactly_the_agreed_permissions`.

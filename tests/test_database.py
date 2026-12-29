@@ -4,6 +4,7 @@ Each test creates its own database, applies the migrations and deletes it.
 """
 
 import os
+import runpy
 import time
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
@@ -840,3 +841,65 @@ def test_app_marks_steps_and_writes_the_log(app: Connection, owner: Connection) 
 def test_app_is_denied(app: Connection, statement: LiteralString) -> None:
     with pytest.raises(errors.InsufficientPrivilege):
         app.execute(statement)
+
+
+def test_the_invented_plant_obeys_the_rules(owner: Connection) -> None:
+    load = runpy.run_path("performance/load.py")["load"]
+    load(owner, 20_000)
+    places = owner.execute("select distinct status, station from vehicle").fetchall()
+    assert set(places) == {
+        ("planned", 0),
+        *TESTED,
+        *(("in_rework", station) for station in range(1, 6)),
+        ("released", 5),
+        ("ready_for_sale", 5),
+        ("on_hold", 5),
+        ("scrapped", 5),
+    }
+    with_open_defects = owner.execute(
+        "select distinct vehicle.status from vehicle"
+        " join defect on vehicle_id = vehicle.id where defect.status = 'open'"
+        " order by 1"
+    ).fetchall()
+    assert [status for (status,) in with_open_defects] == [
+        "in_assembly",
+        "in_inspection",
+        "in_rework",
+        "in_testing",
+        "on_hold",
+        "scrapped",
+    ]
+    strays = "select from audit_log full join vehicle on vehicle_id = vehicle.id"
+    assert not owner.execute(
+        f"{strays} where vehicle.id is null or vehicle_id is null"
+    ).fetchall()
+    # The guards were off only while loading.
+    stopped = new_id(
+        owner,
+        "select vehicle.id from vehicle join defect on vehicle_id = vehicle.id"
+        " where vehicle.status = 'in_testing' and defect.status = 'open' limit 1",
+    )
+    with pytest.raises(errors.CheckViolation) as error:
+        move(owner, stopped, "in_inspection", 5)
+    assert constraint_of(error) == "vehicle_open_defects"
+    with pytest.raises(SystemExit, match="nothing was loaded"):
+        load(owner, 1)
+
+
+def test_stopped_vehicles_are_counted_once_and_without_the_scrapped(
+    app: Connection,
+) -> None:
+    with_two_defects = vehicle_in(app, "planned", "V-001")
+    move(app, with_two_defects, "in_assembly", 1)
+    open_defect(app, with_two_defects)
+    open_defect(app, with_two_defects)
+    open_defect(app, vehicle_in(app, "in_testing", "V-002"))
+    resolved = open_defect(app, vehicle_in(app, "in_assembly", "V-003"))
+    app.execute("update defect set status = 'resolved' where id = %s", (resolved,))
+    scrapped = vehicle_in(app, "in_rework", "V-004")
+    open_defect(app, scrapped)
+    move(app, scrapped, "scrapped", 5)
+    vehicle_in(app, "on_hold", "V-005")
+    queries = runpy.run_path("performance/measure.py")["QUERIES"]
+    stopped = app.execute(queries["Stopped vehicles by station"]).fetchall()
+    assert stopped == [(1, 1), (5, 1)]
