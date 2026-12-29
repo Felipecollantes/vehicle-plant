@@ -20,6 +20,8 @@ from plant.api import app
 from plant.simulator import (
     ROUTE,
     Api,
+    Place,
+    Plan,
     Summary,
     UnexpectedAnswerError,
     Vehicle,
@@ -107,7 +109,10 @@ def test_nineteen_vehicles_finish_and_one_is_stopped_with_its_defect(
         "select id, visit > 5 from vehicle where id in"
         " (select vehicle_id from defect where status = 'resolved')"
     ).fetchall()
-    assert len(repaired) > 1
+    plans = [make_plan(SEED, position, "SIM") for position in range(20)]
+    planned = [plan for plan in plans if plan.has_defect]
+    assert len(repaired) == len([p for p in planned if p.number != summary.stopped])
+    assert len(repaired) >= 5
     assert all(came_back for _, came_back in repaired)
 
 
@@ -170,6 +175,23 @@ def test_a_move_that_does_not_move_stops_it(server: str, owner: Connection) -> N
         simulate(server, SEED, 20, "SIM")
 
 
+def stop_at_the_first_station(_seed: int, _position: int, prefix: str) -> Plan:
+    return Plan(f"{prefix}-001", has_defect=True, found=0, back=0, defect="Loose screw")
+
+
+def test_a_refused_vehicle_that_moves_stops_it(
+    server: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def move_and_refuse(api: Api, vehicle: str, place: Place) -> str:
+        api.move(vehicle, Place("in_rework", place.station - 1))
+        return simulator.OPEN_DEFECTS
+
+    monkeypatch.setattr(Api, "try_to_advance", move_and_refuse)
+    monkeypatch.setattr(simulator, "make_plan", stop_at_the_first_station)
+    with pytest.raises(UnexpectedAnswerError, match="GET .*got .*in_rework"):
+        simulate(server, SEED, 1, "SIM")
+
+
 def test_with_any_seed_some_vehicles_are_repaired() -> None:
     for seed in range(100):
         plans = [make_plan(seed, position, "SIM") for position in range(20)]
@@ -224,10 +246,9 @@ def launch(monkeypatch: pytest.MonkeyPatch, *arguments: str) -> None:
 def test_the_command_says_how_many_finished_and_which_one_is_stopped(
     server: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    monkeypatch.setattr(simulator, "VEHICLES", 3)
     launch(monkeypatch, f"http://{server}", str(SEED))
     finished, stopped = capsys.readouterr().out.splitlines()
-    assert finished == "2 of 3 vehicles are ready for sale."
+    assert finished == "19 of 20 vehicles are ready for sale."
     assert "is stopped in" in stopped
     assert "vehicle_open_defects" in stopped
     with pytest.raises(SystemExit, match="The simulator stopped"):
@@ -242,6 +263,7 @@ def test_the_command_says_how_many_finished_and_which_one_is_stopped(
         ("http://localhost:8000/api", "7"),
         ("http://localhost:8000", "seven"),
         ("http://localhost:port", "7"),
+        ("http://local host:8000", "7"),
         ("http://", "7"),
     ],
 )

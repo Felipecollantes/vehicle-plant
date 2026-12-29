@@ -237,8 +237,10 @@ def read_server(address: str) -> str:
     if parts.scheme != "http" or not parts.hostname or parts.path.strip("/"):
         raise wrong
     try:
-        port = parts.port or 80
-    except ValueError:
+        port = 80 if parts.port is None else parts.port
+        # It connects later, but rejects now a name that cannot exist.
+        HTTPConnection(parts.hostname, port)
+    except ValueError, HTTPException:
         raise wrong from None
     return f"{parts.hostname}:{port}"
 
