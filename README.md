@@ -40,6 +40,24 @@ server, set `TEST_DATABASE_URL`.
 uv run --locked scripts/check.py
 ```
 
+## Measure with a high load
+
+Needs Docker, 5 GB of disk and a few minutes. It starts another database, on port 5433 and limited to 2 GB of memory,
+fills it with a million invented vehicles and times the queries. The results are in `docs/performance.md`.
+
+```sh
+docker compose -f performance/compose.yaml up -d --wait
+MIGRATION_DATABASE_URL=postgresql://postgres:postgres@localhost:5433/postgres uv run --locked alembic upgrade head
+uv run --locked python performance/load.py
+uv run --locked python performance/measure.py
+```
+
+Delete that database, and only that one:
+
+```sh
+docker compose -f performance/compose.yaml down -v
+```
+
 ## Launch the builder
 
 Needs the database running, the `claude` command with a session started, and a file with the task (here, `task.md`).
