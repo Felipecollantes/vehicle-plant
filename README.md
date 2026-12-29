@@ -1,5 +1,6 @@
 A vehicle assembly plant: vehicles move from station to station, and none advances with an open defect. For now it is a
 PostgreSQL database. `docs/domain.md` says which rules it already enforces and which are pending.
+[docs/architecture.md](docs/architecture.md) shows the whole system, what exists and what is planned, and why.
 
 Run every command from the root of the repository.
 
