@@ -65,6 +65,8 @@ uv run --locked python performance/load.py
 uv run --locked python performance/measure.py
 ```
 
+From another machine or a container, `PERFORMANCE_DATABASE_URL` tells both scripts the address of that database.
+
 To see how it was without the indexes, remove them, measure, and create them again:
 
 ```sh
