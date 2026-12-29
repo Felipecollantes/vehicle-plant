@@ -9,7 +9,7 @@ from statistics import quantiles
 import psycopg
 from psycopg import sql
 
-from plant.vehicles import PAGE_OF_ALL, PAGE_OF_STOPPED, STOPPED
+from plant.vehicles import LAST_ID, PAGE_OF_ALL, PAGE_OF_STOPPED, STOPPED
 
 ADDRESS = os.environ.get(
     "PERFORMANCE_DATABASE_URL", "postgresql://postgres:postgres@localhost:5433/postgres"
@@ -25,9 +25,10 @@ QUERIES: dict[str, Query] = {
 select station, count(*) from vehicle where {stopped}
 group by station order by station
 """).format(stopped=STOPPED),
-    # The two of the API, each time from another vehicle.
-    "A page of vehicles": PAGE_OF_ALL,
-    "A page of stopped vehicles": PAGE_OF_STOPPED,
+    # The two of the API. Everybody asks for the first page, and it has the most work:
+    # the newest vehicles are the ones in production.
+    "First page of vehicles": PAGE_OF_ALL,
+    "First page of stopped vehicles": PAGE_OF_STOPPED,
     "History of a vehicle": sql.SQL("""
 select happened_at, actor, action from audit_log
 where vehicle_id = %(vehicle)s order by happened_at desc, id desc limit 50
@@ -53,7 +54,7 @@ ALL = "select id::int from vehicle"
 
 def choose(vehicle: int) -> dict[str, int]:
     """Return the values for any of the queries."""
-    return {"vehicle": vehicle, "before": vehicle, "limit": 51}
+    return {"vehicle": vehicle, "before": LAST_ID, "limit": 51}
 
 
 def time_one_person(person: int, query: Query, vehicles: list[int]) -> list[float]:

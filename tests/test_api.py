@@ -207,6 +207,20 @@ def test_the_stopped_vehicles_are_those_of_the_definition(
     assert all(vehicle["stopped"] for vehicle in found)
 
 
+def test_a_scrapped_vehicle_with_an_open_defect_is_not_stopped(
+    client: TestClient,
+) -> None:
+    client.post("/api/vehicles", json=NEW)
+    client.post("/api/vehicles/1/moves", json={"status": "in_assembly", "station": 1})
+    client.post("/api/vehicles/1/defects", json={"description": "Bent chassis"})
+    for status in ("in_rework", "scrapped"):
+        assert client.get("/api/vehicles/1").json()["stopped"]
+        client.post("/api/vehicles/1/moves", json={"status": status})
+    vehicle = client.get("/api/vehicles/1").json()
+    assert (vehicle["status"], vehicle["stopped"]) == ("scrapped", False)
+    assert client.get("/api/vehicles").json()["items"] == [vehicle]
+
+
 def test_a_vehicle_is_stopped_until_its_last_defect_is_resolved(
     client: TestClient,
 ) -> None:

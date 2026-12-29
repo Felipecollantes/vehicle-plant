@@ -26,12 +26,13 @@ defects. The history read 197,376 pages of 8 kB; now it reads 29.
 A second measurement after loading the data again gave similar or lower times, except the history: 4.1 ms for one person
 and 8.9 ms for eight.
 
-The list of the API came later, so it has no "before". Measured on 2026-12-29, each run starting at another vehicle:
+The list of the API came later, so it has no "before". Measured on 2026-12-29 on the first page, which has the
+most work because the newest vehicles are the ones in production:
 
 | | 1 | 8 |
 |---|---|---|
-| A page of vehicles, saying which ones are stopped | 1.3 ms | 2.3 ms |
-| A page of stopped vehicles | 1.6 ms | 3.9 ms |
+| First page of vehicles, saying which ones are stopped | 1.6 ms | 3.9 ms |
+| First page of stopped vehicles | 1.9 ms | 4.3 ms |
 
 ## The four indexes
 
