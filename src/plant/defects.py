@@ -10,14 +10,14 @@ from plant.database import Connection, Database
 from plant.errors import PlantError
 from plant.vehicles import Id, PageIn, note, read_vehicle
 
-# The words of the person, with line breaks but without other control characters.
+# The words of the person: line breaks, also those of Windows, but no other control
+# character, and something that can be seen. Emojis join with invisible ones.
 Words = Annotated[
     str,
     StringConstraints(
         strip_whitespace=True,
-        min_length=1,
         max_length=2000,
-        pattern=r"^(?:\n|[^\p{Cc}])*$",
+        pattern=r"^[\r\n\P{Cc}]*[^\p{C}\p{Z}][\r\n\P{Cc}]*$",
     ),
 ]
 

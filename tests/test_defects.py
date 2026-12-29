@@ -57,7 +57,7 @@ def test_a_defect_does_not_stop_another_vehicle(client: TestClient) -> None:
 
 def test_the_words_of_the_person_are_kept(client: TestClient) -> None:
     vehicle = new_vehicle(client)
-    words = "Ruido raro delante\nal frenar 👨\u200d🔧"
+    words = "Ruido raro\r\ndelante\nal frenar 👨\u200d🔧"
     answer = client.post(f"{vehicle}/defects", json={"description": f"  {words}\n"})
     assert answer.json() == {
         "id": 1,
@@ -74,7 +74,9 @@ def test_the_words_of_the_person_are_kept(client: TestClient) -> None:
     "body",
     [
         {},
+        {"description": ""},
         {"description": " \n "},
+        {"description": "\u200b"},
         {"description": "a" * 2001},
         {"description": "a\x00"},
         {"description": "a\x1b[2J"},
@@ -100,6 +102,8 @@ def test_the_list_gives_the_newest_first_and_only_of_its_vehicle(
     second = client.get(f"{vehicle}/defects?limit=2&before={first['next']}").json()
     assert [defect["id"] for defect in second["items"]] == [1]
     assert second["next"] is None
+    # An exact page is also the last one.
+    assert client.get(f"{vehicle}/defects?limit=3").json()["next"] is None
 
 
 def test_a_released_vehicle_accepts_no_defect_until_it_is_on_hold(
@@ -132,14 +136,18 @@ def test_twenty_resolutions_at_once_are_noted_once(
 def test_a_resolved_defect_is_not_opened_again(client: TestClient) -> None:
     defect = open_defect(client, new_vehicle(client))
     client.post(f"{defect}/resolution")
-    # Only this route changes a defect that exists. Another one needs permission here.
+    # Only the last one changes a defect that exists. Another one needs permission here.
     routes = {
         (method, path)
         for path, operations in app.openapi()["paths"].items()
         for method in operations
-        if path.startswith("/api/defects")
+        if "defects" in path
     }
-    assert routes == {("post", "/api/defects/{defect_id}/resolution")}
+    assert routes == {
+        ("get", "/api/vehicles/{vehicle_id}/defects"),
+        ("post", "/api/vehicles/{vehicle_id}/defects"),
+        ("post", "/api/defects/{defect_id}/resolution"),
+    }
     assert client.post(f"{defect}/resolution").json()["status"] == "resolved"
 
 
