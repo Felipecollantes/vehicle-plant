@@ -1,6 +1,7 @@
 A vehicle assembly plant: vehicles move from station to station, and none advances with an open defect. For now it is a
 PostgreSQL database and an API that creates and lists vehicles. `docs/domain.md` says which rules are already enforced
 and which are pending; `docs/errors.md`, every error that the API can answer with.
+[docs/architecture.md](docs/architecture.md) shows the main parts, what exists and what is planned, and why.
 
 Run every command from the root of the repository.
 
