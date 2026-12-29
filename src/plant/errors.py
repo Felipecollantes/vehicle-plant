@@ -12,6 +12,7 @@ import psycopg
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from fastapi.routing import iter_route_contexts
 from pydantic import BaseModel, Field
 from starlette.exceptions import HTTPException
 
@@ -81,6 +82,7 @@ CODES = {
     405: "method_not_allowed",
     413: "request_too_large",
 }
+METHOD_NOT_ALLOWED = 405
 RETRY_AFTER = {"Retry-After": "5"}
 
 
@@ -149,7 +151,10 @@ def handle_invalid_request(
     fields = [
         FieldError(
             location=str(each["loc"][0]),
-            field=".".join(str(part) for part in each["loc"][1:]),
+            # Of a broken JSON it gives the position, which is not a field.
+            field=""
+            if each["type"] == "json_invalid"
+            else ".".join(str(part) for part in each["loc"][1:]),
             code=each["type"],
             detail=each["msg"],
         )
@@ -158,10 +163,22 @@ def handle_invalid_request(
     return answer(request, "invalid_request", fields)
 
 
+def allowed_methods(request: Request) -> list[str]:
+    """Return those of every route of the address: the framework gives one route's."""
+    methods: set[str] = set()
+    for route in iter_route_contexts(request.app.routes):
+        if route.path_regex.match(request.scope["path"]):
+            methods |= route.methods or set()
+    return sorted(methods)
+
+
 def handle_http_error(request: Request, error: HTTPException) -> JSONResponse:
     if error.status_code not in CODES:
         raise error
-    return answer(request, CODES[error.status_code], headers=error.headers)
+    headers = error.headers
+    if error.status_code == METHOD_NOT_ALLOWED:
+        headers = {"Allow": ", ".join(allowed_methods(request))}
+    return answer(request, CODES[error.status_code], headers=headers)
 
 
 def handle_broken_rule(request: Request, error: psycopg.IntegrityError) -> JSONResponse:

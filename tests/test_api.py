@@ -4,7 +4,9 @@ import asyncio
 import json
 import logging
 import re
+import time
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from pathlib import Path
 
@@ -13,7 +15,8 @@ from conftest import ADMINISTRATOR, Connection, connect
 from fastapi import Request, Response
 from fastapi.testclient import TestClient
 from httpx2 import Response as Answer
-from psycopg.conninfo import make_conninfo
+from psycopg import sql
+from psycopg.conninfo import conninfo_to_dict, make_conninfo
 
 import plant.database
 from plant import errors, logs
@@ -134,6 +137,9 @@ def test_an_unexpected_error_saves_nothing_and_shows_nothing_internal(
         ({"manual_version": "1" * 101}, "manual_version", "string_too_long"),
         ({"number": "secret\x00"}, "number", "string_pattern_mismatch"),
         ({"number": "secret\nline"}, "number", "string_pattern_mismatch"),
+        ({"number": "V\u0085-1"}, "number", "string_pattern_mismatch"),
+        ({"number": "V\u2028-1"}, "number", "string_pattern_mismatch"),
+        ({"number": "V\u200b-1"}, "number", "string_pattern_mismatch"),
         ({"status": "released"}, "status", "extra_forbidden"),
         ({"id": 9}, "id", "extra_forbidden"),
     ],
@@ -193,7 +199,20 @@ def test_other_errors_have_the_same_shape(
     headers = {"Content-Type": "application/json"}
     answer = client.request(method, address, content=body, headers=headers)
     problem(answer, code)
-    assert ("allow" in answer.headers) == (code == "method_not_allowed")
+
+
+def test_a_wrong_method_says_which_ones_are_allowed(client: TestClient) -> None:
+    answer = client.delete("/api/vehicles")
+    problem(answer, "method_not_allowed")
+    assert answer.headers["allow"] == "GET, POST"
+    assert client.delete("/api/vehicles/1").headers["allow"] == "GET"
+
+
+def test_a_broken_json_does_not_name_a_field(client: TestClient) -> None:
+    headers = {"Content-Type": "application/json"}
+    answer = client.post("/api/vehicles", content=b"{", headers=headers)
+    (wrong,) = problem(answer, "invalid_request").errors or []
+    assert (wrong.location, wrong.field, wrong.code) == ("body", "", "json_invalid")
 
 
 def test_a_request_too_large_is_stopped_also_if_it_hides_its_size(
@@ -257,6 +276,30 @@ def test_a_connection_lost_while_idle_is_replaced(
     assert client.get("/api/vehicles").status_code == 200
 
 
+def test_it_recovers_soon_after_a_long_cut(
+    database: str, monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest
+) -> None:
+    monkeypatch.setattr(plant.database, "SECONDS_FOR_A_CONNECTION", 0.5)
+    monkeypatch.setattr(plant.database, "SECONDS_RECONNECTING", 1)
+    name = str(conninfo_to_dict(database)["dbname"])
+    allow = sql.SQL("alter database {} with allow_connections {}")
+    client = request.getfixturevalue("client")
+    app.state.pool.wait()
+    with closing(connect(ADMINISTRATOR)) as administrator:
+        administrator.execute(allow.format(sql.Identifier(name), sql.SQL("false")))
+        administrator.execute(
+            "select pg_terminate_backend(pid) from pg_stat_activity where datname = %s",
+            (name,),
+        )
+        end = time.monotonic() + 4
+        while time.monotonic() < end:
+            problem(client.get("/api/vehicles"), "service_unavailable")
+        administrator.execute(allow.format(sql.Identifier(name), sql.SQL("true")))
+    # By default the next attempt would be 3 seconds later, and longer after each one.
+    answers = [client.get("/api/vehicles").status_code for _ in range(3)]
+    assert answers[-1] == 200
+
+
 def test_a_request_that_takes_too_long_is_answered(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -278,6 +321,38 @@ def test_a_request_that_takes_too_long_is_answered(
     )
     answer = asyncio.run(logs.follow_request(request, never_ends))
     assert answer.status_code == 503
+
+
+def test_nothing_is_saved_after_giving_up(
+    client: TestClient, database: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(logs, "SECONDS_PER_REQUEST", 0.3)
+    with (
+        ThreadPoolExecutor(1) as person,
+        closing(connect(database)) as other,
+    ):
+        with other.transaction():
+            other.execute("lock table vehicle")
+            waiting = person.submit(client.post, "/api/vehicles", json=NEW)
+            time.sleep(1)
+        problem(waiting.result(), "service_unavailable")
+        assert other.execute("select count(*) from vehicle").fetchone() == (0,)
+    assert client.get("/api/vehicles").status_code == 200
+
+
+def test_the_server_writes_its_log_as_json(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # As in the server, where nobody has prepared the log before.
+    monkeypatch.setattr(logging.root, "handlers", [])
+    monkeypatch.setattr(logging.root, "level", logging.root.level)
+    nowhere = make_conninfo(ADMINISTRATOR, host="localhost", port="1")
+    monkeypatch.setenv("DATABASE_URL", nowhere)
+    with TestClient(app) as client:
+        client.get("/api/nothing")
+    written = [json.loads(line) for line in capsys.readouterr().err.splitlines()]
+    (line,) = [each for each in written if each["message"] == "request"]
+    assert (line["path"], line["error"]) == ("/api/nothing", "not_found")
 
 
 def test_each_request_leaves_one_line_without_what_it_carried(
@@ -307,7 +382,20 @@ def test_a_broken_rule_without_its_error_is_a_mistake_of_ours(
     answer = client.post("/api/vehicles", json=NEW)
     problem(answer, "internal_error")
     assert "short" not in answer.text
-    assert "short" in str(lines(caplog)[0]["cause"])
+    logged = str(lines(caplog))
+    assert 'violates check constraint "short"' in logged
+    # PostgreSQL adds the whole row to its message.
+    assert NEW["number"] not in logged
+
+
+def test_a_mistake_in_the_code_is_logged_without_its_data() -> None:
+    try:
+        int("private")
+    except ValueError as error:
+        cause = logs.explain(error)
+    assert cause.startswith("ValueError: message left out")
+    assert "test_api.py" in cause
+    assert "invalid literal" not in cause
 
 
 def test_the_document_of_errors_is_up_to_date() -> None:
@@ -316,17 +404,22 @@ def test_the_document_of_errors_is_up_to_date() -> None:
 
 def test_every_rule_of_the_database_has_its_error(owner: Connection) -> None:
     rules = owner.execute(
-        "select conname from pg_constraint where contype in ('c', 'u', 'x')"
+        "select conname from pg_constraint where contype in ('c', 'f', 'u', 'x')"
         " and connamespace = 'public'::regnamespace"
         " union select (regexp_matches(prosrc, 'constraint = ''(\\w+)''', 'g'))[1]"
         " from pg_proc where pronamespace = 'public'::regnamespace"
     ).fetchall()
     # The API checks the data before, or `app` has no permission to break them. If one
-    # is broken, it is a mistake of ours: `internal_error`.
+    # is broken, it is a mistake of ours: `internal_error`. The routes that receive a
+    # vehicle or a step must find it first: `vehicle_not_found`.
     ours = {
+        "audit_log_vehicle_id_fkey",
         "defect_description_check",
         "defect_status_check",
         "defect_vehicle_fixed",
+        "defect_vehicle_id_fkey",
+        "step_completion_step_id_fkey",
+        "step_completion_vehicle_id_fkey",
         "step_station_check",
         "vehicle_initial_state",
     }

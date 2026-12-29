@@ -13,14 +13,14 @@ from plant.errors import PlantError
 UNIDENTIFIED = "unidentified"
 LAST_ID = 2**63 - 1
 
-# One line without control characters: PostgreSQL rejects some of them.
+# Without control or invisible characters: two numbers could look the same.
 Text = Annotated[
     str,
     StringConstraints(
         strip_whitespace=True,
         min_length=1,
         max_length=100,
-        pattern=r"^[^\x00-\x1f\x7f]*$",
+        pattern=r"^[^\p{C}\p{Zl}\p{Zp}]*$",
     ),
 ]
 Id = Annotated[int, Path(ge=1, le=LAST_ID)]

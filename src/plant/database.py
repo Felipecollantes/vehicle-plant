@@ -12,6 +12,8 @@ type Pool = ConnectionPool[Connection]
 
 SECONDS_FOR_A_CONNECTION = 2
 SECONDS_PER_QUERY = 5
+# Later than this it stops waiting longer each time, and every request tries again.
+SECONDS_RECONNECTING = 5
 
 
 def limit_time(connection: Connection) -> None:
@@ -26,6 +28,7 @@ def create_pool(address: str) -> Pool:
         min_size=1,
         max_size=10,
         timeout=SECONDS_FOR_A_CONNECTION,
+        reconnect_timeout=SECONDS_RECONNECTING,
         kwargs={"autocommit": True},
         configure=limit_time,
         # A connection that died while waiting is replaced before lending it.
@@ -37,6 +40,9 @@ def create_pool(address: str) -> Pool:
 def begin(request: Request) -> Iterator[Connection]:
     with request.app.state.pool.connection() as connection, connection.transaction():
         yield connection
+        if request.state.given_up:
+            # The person already has an answer: undo the change, without another error.
+            raise psycopg.Rollback
 
 
 # "function": it is saved before answering, so nobody hears a yes that is not true.

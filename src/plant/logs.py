@@ -4,11 +4,13 @@ import asyncio
 import json
 import logging
 import time
+import traceback
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
 from typing import override
 from uuid import uuid4
 
+import psycopg
 from fastapi import Request, Response
 
 from plant import errors
@@ -17,6 +19,15 @@ SECONDS_PER_REQUEST = 15
 TOO_LARGE = 413
 
 logger = logging.getLogger(__name__)
+
+
+def explain(error: BaseException) -> str:
+    """Say what failed and where, without the data that some messages repeat."""
+    # Of PostgreSQL only the first line: the next ones can hold the whole row.
+    known = isinstance(error, psycopg.Error)
+    message = str(error).partition("\n")[0] if known else "message left out"
+    where = "".join(traceback.format_tb(error.__traceback__))
+    return f"{type(error).__name__}: {message}\n{where}"
 
 
 class JsonFormatter(logging.Formatter):
@@ -28,8 +39,8 @@ class JsonFormatter(logging.Formatter):
             "message": record.getMessage(),
             **getattr(record, "fields", {}),
         }
-        if record.exc_info:
-            line["cause"] = self.formatException(record.exc_info)
+        if record.exc_info and record.exc_info[1]:
+            line["cause"] = explain(record.exc_info[1])
         return json.dumps(line)
 
 
@@ -46,6 +57,7 @@ async def follow_request(
     start = time.perf_counter()
     request.state.request_id = uuid4().hex
     request.state.error = None
+    request.state.given_up = False
     try:
         async with asyncio.timeout(SECONDS_PER_REQUEST):
             response = await call_next(request)
@@ -53,6 +65,8 @@ async def follow_request(
             # The framework replaces our answer with its own, which has another shape.
             response = errors.answer(request, "request_too_large")
     except TimeoutError:
+        # The query goes on in its thread: this stops it from saving anything later.
+        request.state.given_up = True
         response = errors.answer(
             request, "service_unavailable", headers=errors.RETRY_AFTER
         )
