@@ -753,6 +753,36 @@ def test_downgrade_of_the_permissions_leaves_app_without_any(owner: Connection) 
     assert permissions_of_app(owner) == ([], [])
 
 
+def test_only_what_is_filled_in_later_can_be_empty(owner: Connection) -> None:
+    # The guards compare values, and an empty one is neither equal nor different.
+    can_be_empty = owner.execute(
+        "select table_name::text, column_name::text from information_schema.columns"
+        " where table_schema = 'public' and is_nullable = 'YES' order by 1, 2"
+    ).fetchall()
+    assert can_be_empty == [
+        ("defect", "component"),
+        ("defect", "kind"),
+        ("defect", "photo"),
+        ("defect", "severity"),
+    ]
+
+
+def test_the_database_numbers_every_row(owner: Connection) -> None:
+    tables = owner.execute(
+        "select relname::text, coalesce(indisprimary, false), attidentity::text"
+        " from pg_class"
+        " left join pg_attribute on attrelid = pg_class.oid and attname = 'id'"
+        " left join pg_index on indrelid = pg_class.oid and indkey::text = attnum::text"
+        " where relkind = 'r' and relnamespace = 'public'::regnamespace"
+        " and relname <> 'alembic_version' order by 1"
+    ).fetchall()
+    # "a": always, so nobody can choose the number.
+    assert tables == [
+        (table, True, "a")
+        for table in ("audit_log", "defect", "step", "step_completion", "vehicle")
+    ]
+
+
 def test_app_owns_nothing_and_has_no_special_powers(owner: Connection) -> None:
     owned = owner.execute(
         "select classid::regclass::text, objid from pg_shdepend"
