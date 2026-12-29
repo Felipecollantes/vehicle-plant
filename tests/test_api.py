@@ -1,6 +1,5 @@
 """Prove the API with a real PostgreSQL and the permissions of `app`."""
 
-import asyncio
 import json
 import logging
 import re
@@ -12,9 +11,9 @@ from pathlib import Path
 
 import pytest
 from conftest import ADMINISTRATOR, Connection, connect
-from fastapi import Request, Response
 from fastapi.testclient import TestClient
 from httpx2 import Response as Answer
+from psycopg import errors as database_errors
 from psycopg import sql
 from psycopg.conninfo import conninfo_to_dict, make_conninfo
 
@@ -139,7 +138,10 @@ def test_an_unexpected_error_saves_nothing_and_shows_nothing_internal(
         ({"number": "secret\nline"}, "number", "string_pattern_mismatch"),
         ({"number": "V\u0085-1"}, "number", "string_pattern_mismatch"),
         ({"number": "V\u2028-1"}, "number", "string_pattern_mismatch"),
-        ({"number": "V\u200b-1"}, "number", "string_pattern_mismatch"),
+        ({"number": "V-1\ufe0f"}, "number", "string_pattern_mismatch"),
+        ({"number": "V 1"}, "number", "string_pattern_mismatch"),
+        ({"model": "M\u200b1"}, "model", "string_pattern_mismatch"),
+        ({"model": "M\u20281"}, "model", "string_pattern_mismatch"),
         ({"status": "released"}, "status", "extra_forbidden"),
         ({"id": 9}, "id", "extra_forbidden"),
     ],
@@ -169,6 +171,7 @@ def test_every_wrong_field_is_listed(client: TestClient) -> None:
         ("/api/vehicles?limit=101", "query", "limit"),
         ("/api/vehicles?before=0", "query", "before"),
         (f"/api/vehicles?before={2**63}", "query", "before"),
+        ("/api/vehicles?befor=51", "query", "befor"),
         ("/api/vehicles/0", "path", "vehicle_id"),
         (f"/api/vehicles/{2**63}", "path", "vehicle_id"),
         ("/api/vehicles/one", "path", "vehicle_id"),
@@ -300,27 +303,13 @@ def test_it_recovers_soon_after_a_long_cut(
     assert answers[-1] == 200
 
 
-def test_a_request_that_takes_too_long_is_answered(
-    monkeypatch: pytest.MonkeyPatch,
+def test_the_log_leaves_out_the_wrong_data_that_postgresql_repeats(
+    owner: Connection,
 ) -> None:
-    async def never_ends(_: Request) -> Response:
-        await asyncio.sleep(60)
-        raise AssertionError
-
-    monkeypatch.setattr(logs, "SECONDS_PER_REQUEST", 0.01)
-    request = Request(
-        {
-            "type": "http",
-            "method": "GET",
-            "path": "/",
-            "query_string": b"",
-            "headers": [],
-            "server": ("localhost", 80),
-            "scheme": "http",
-        }
-    )
-    answer = asyncio.run(logs.follow_request(request, never_ends))
-    assert answer.status_code == 503
+    with pytest.raises(database_errors.InvalidTextRepresentation) as error:
+        owner.execute("select 'private'::int")
+    assert "private" in str(error.value)
+    assert "private" not in logs.explain(error.value).partition("\n")[0]
 
 
 def test_nothing_is_saved_after_giving_up(

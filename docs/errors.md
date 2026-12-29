@@ -24,7 +24,7 @@ Every error has the same shape, `application/problem+json` ([RFC 9457](https://w
 
 ## vehicle_not_found
 
-404. The vehicle does not exist. Check its number in the list of vehicles.
+404. The vehicle does not exist. Load the list of vehicles again.
 
 ## method_not_allowed
 

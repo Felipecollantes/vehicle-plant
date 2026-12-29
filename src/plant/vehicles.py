@@ -4,7 +4,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Path, Query
 from psycopg.rows import class_row
-from pydantic import BaseModel, ConfigDict, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from plant.database import Connection, Database
 from plant.errors import PlantError
@@ -13,7 +13,7 @@ from plant.errors import PlantError
 UNIDENTIFIED = "unidentified"
 LAST_ID = 2**63 - 1
 
-# Without control or invisible characters: two numbers could look the same.
+# Without control characters: PostgreSQL rejects some, and a log could be forged.
 Text = Annotated[
     str,
     StringConstraints(
@@ -23,6 +23,10 @@ Text = Annotated[
         pattern=r"^[^\p{C}\p{Zl}\p{Zp}]*$",
     ),
 ]
+# Only visible ASCII without spaces: two different numbers never look the same.
+Number = Annotated[
+    str, StringConstraints(min_length=1, max_length=100, pattern="^[!-~]*$")
+]
 Id = Annotated[int, Path(ge=1, le=LAST_ID)]
 
 router = APIRouter(prefix="/vehicles", tags=["vehicles"])
@@ -31,9 +35,18 @@ router = APIRouter(prefix="/vehicles", tags=["vehicles"])
 class VehicleIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    number: Text
+    number: Number
     model: Text
     manual_version: Text
+
+
+class PageIn(BaseModel):
+    """`before` leaves out that vehicle and the newer ones."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    before: int = Field(LAST_ID, ge=1, le=LAST_ID)
+    limit: int = Field(50, ge=1, le=100)
 
 
 class VehicleOut(BaseModel):
@@ -74,21 +87,19 @@ def create_vehicle(new: VehicleIn, database: Database) -> VehicleOut:
 
 
 @router.get("")
-def list_vehicles(
-    database: Database,
-    before: Annotated[int, Query(ge=1, le=LAST_ID)] = LAST_ID,
-    limit: Annotated[int, Query(ge=1, le=100)] = 50,
-) -> VehiclePage:
-    """Return the newest first. `before` leaves out that one and the newer ones."""
+def list_vehicles(database: Database, page: Annotated[PageIn, Query()]) -> VehiclePage:
+    """Return the newest first."""
     with database.cursor(row_factory=class_row(VehicleOut)) as cursor:
         # One more than asked says whether there is another page.
         rows = cursor.execute(
             "select id, number, model, manual_version, status, station from vehicle"
             " where id < %s order by id desc limit %s",
-            (before, limit + 1),
+            (page.before, page.limit + 1),
         ).fetchall()
-    items = rows[:limit]
-    return VehiclePage(items=items, next=items[-1].id if len(rows) > limit else None)
+    items = rows[: page.limit]
+    return VehiclePage(
+        items=items, next=items[-1].id if len(rows) > page.limit else None
+    )
 
 
 @router.get("/{vehicle_id}")

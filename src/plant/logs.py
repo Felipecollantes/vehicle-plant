@@ -23,8 +23,11 @@ logger = logging.getLogger(__name__)
 
 def explain(error: BaseException) -> str:
     """Say what failed and where, without the data that some messages repeat."""
-    # Of PostgreSQL only the first line: the next ones can hold the whole row.
-    known = isinstance(error, psycopg.Error)
+    # Of PostgreSQL only the first line: the next ones can hold the whole row. Nor
+    # that one when the data was wrong, because it repeats it.
+    known = isinstance(error, psycopg.Error) and not isinstance(
+        error, psycopg.DataError
+    )
     message = str(error).partition("\n")[0] if known else "message left out"
     where = "".join(traceback.format_tb(error.__traceback__))
     return f"{type(error).__name__}: {message}\n{where}"
@@ -65,7 +68,8 @@ async def follow_request(
             # The framework replaces our answer with its own, which has another shape.
             response = errors.answer(request, "request_too_large")
     except TimeoutError:
-        # The query goes on in its thread: this stops it from saving anything later.
+        # The query goes on in its thread: this undoes the change, unless it was
+        # already being saved. That is why the answer says to check it.
         request.state.given_up = True
         response = errors.answer(
             request, "service_unavailable", headers=errors.RETRY_AFTER

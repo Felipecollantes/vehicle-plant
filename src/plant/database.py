@@ -14,6 +14,14 @@ SECONDS_FOR_A_CONNECTION = 2
 SECONDS_PER_QUERY = 5
 # Later than this it stops waiting longer each time, and every request tries again.
 SECONDS_RECONNECTING = 5
+# When the server disappears without closing: notice it in about 10 seconds.
+SILENT_CUT = {
+    "connect_timeout": 5,
+    "keepalives_idle": 4,
+    "keepalives_interval": 2,
+    "keepalives_count": 3,
+    "tcp_user_timeout": 10_000,
+}
 
 
 def limit_time(connection: Connection) -> None:
@@ -29,7 +37,7 @@ def create_pool(address: str) -> Pool:
         max_size=10,
         timeout=SECONDS_FOR_A_CONNECTION,
         reconnect_timeout=SECONDS_RECONNECTING,
-        kwargs={"autocommit": True},
+        kwargs={"autocommit": True, **SILENT_CUT},
         configure=limit_time,
         # A connection that died while waiting is replaced before lending it.
         check=ConnectionPool.check_connection,

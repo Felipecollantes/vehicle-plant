@@ -39,7 +39,7 @@ ERRORS = {
     ),
     "not_found": Kind(404, "This address does not exist", "Check the address"),
     "vehicle_not_found": Kind(
-        404, "The vehicle does not exist", "Check its number in the list of vehicles"
+        404, "The vehicle does not exist", "Load the list of vehicles again"
     ),
     "method_not_allowed": Kind(
         405, "This address does not accept this method", "See the header `Allow`"
