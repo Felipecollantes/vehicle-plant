@@ -37,5 +37,4 @@ them would have to be designed again. This is probably the most expensive of the
 ## What would change it
 
 - Releases of one team that have to wait for another team.
-- A screen query over the limit of [performance.md](../performance.md) after reviewing its indexes. That would first
-  change how the data is stored or read, not the number of services.
+- One topic that needs to grow or fail apart from the rest, shown by a measurement.

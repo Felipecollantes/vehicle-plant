@@ -2,7 +2,8 @@
 
 The rules of the plant are in [domain.md](domain.md). This page shows the parts of the system, and which ones exist.
 
-**Today only the database exists.** Everything with a dashed border is planned.
+**Today only the database exists.** Everything with a dashed border is planned. The agent that will investigate problems,
+with its own user `worker`, is not drawn yet: rule 7 of [domain.md](domain.md) already limits it.
 
 ```mermaid
 ---
@@ -51,7 +52,7 @@ application or a data store, not a Docker container.
 | | Decision | Is it built? |
 |---|---|---|
 | 1 | [One application with PostgreSQL](decisions/0001-one-application-with-postgresql.md) | The database |
-| 2 | [The database enforces the main rules](decisions/0002-the-database-enforces-the-rules.md) | Yes, except the API that translates them |
+| 2 | [The database enforces the main rules](decisions/0002-the-database-enforces-the-rules.md) | Yes, except rule 7 and the API that translates them |
 | 3 | [SQL with psycopg, without an ORM](decisions/0003-sql-without-an-orm.md) | In migrations, tests and measurements |
 | 4 | [One error format, with a fixed code](decisions/0004-one-error-format.md) | Not yet |
 | 5 | [After rework, the steps are marked again](decisions/0005-repeat-the-steps-after-rework.md) | Not yet |

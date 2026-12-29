@@ -1,6 +1,7 @@
 # 2. The database enforces the main rules
 
-Status: accepted, 2026-12-29. The rules in the database exist; the API that translates them is planned.
+Status: accepted, 2026-12-29. The rules in the database exist, except rule 7 of
+[domain.md](../domain.md); the API that translates them is planned.
 
 ## What forces the decision
 

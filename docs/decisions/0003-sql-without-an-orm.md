@@ -19,6 +19,7 @@ The API needs a way to talk to PostgreSQL. The rules, permissions and indexes ar
 SQL by hand with psycopg. In the API, values will travel as parameters, never inside the text of the query. The types of
 psycopg ask for [literal text](https://www.psycopg.org/psycopg3/docs/advanced/typing.html). That page says that no tool
 checked it when it was written; `ty` 1.5.0, which is part of `check`, does: it rejects a query joined with variable text.
+There is one way past it: a query turned into bytes with `.encode()`. No tool stops that one; review does.
 
 Alembic only numbers and applies the migrations, whose SQL is also written by hand ([postgres.md](../../rules/postgres.md)
 says why). SQLAlchemy is installed because Alembic needs it. Only `migrations/env.py` uses it, to open the connection.
