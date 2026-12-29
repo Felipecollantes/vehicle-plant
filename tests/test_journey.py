@@ -107,7 +107,7 @@ def test_the_steps_say_who_marked_them(client: TestClient) -> None:
     assert second == {
         "id": 2,
         "station": 1,
-        "description": "Connect the battery cables",
+        "description": "Conectar los cables de la batería",
         "manual_section": "M1 §1.2",
         "completed_by": None,
         "completed_at": None,
