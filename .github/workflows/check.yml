@@ -9,6 +9,13 @@ jobs:
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    services:
+      db:
+        image: postgres:18.7 # the same as in compose.yaml
+        env:
+          POSTGRES_PASSWORD: postgres # a database that lives as long as this job
+        ports: ["127.0.0.1:5432:5432"]
+        options: --health-cmd "pg_isready -U postgres -h 127.0.0.1" --health-interval 2s --health-retries 30
     steps:
       # GitHub let the agent merge a PR opened by the only code owner (PR 2).
       - name: Only the agent opens pull requests, so the owner must approve
@@ -38,7 +45,7 @@ jobs:
         working-directory: proposal
         env:
           BASE_REF: ${{ github.event.pull_request.base.sha }}
-          ALLOWED: ok-8fa6ce4f74a3
+          ALLOWED: ok-fab7d257b650
         run: |
           uv lock --check --refresh
           uv run --project . --locked ../guard/scripts/check.py
