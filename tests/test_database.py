@@ -635,6 +635,16 @@ def test_a_step_is_marked_once_in_each_visit(app: Connection) -> None:
     assert visits_of(app, vehicle) == [(1, 1), (2, 1), (1, 2)]
 
 
+def test_a_defect_does_not_start_another_visit(app: Connection) -> None:
+    vehicle = vehicle_at(app, 1)
+    mark(app, vehicle, 1)
+    open_defect(app, vehicle)
+    # The new mark would be accepted if the vehicle were in another visit.
+    with pytest.raises(errors.UniqueViolation) as error:
+        mark(app, vehicle, 1)
+    assert constraint_of(error) == "step_completion_once"
+
+
 def test_a_mark_does_not_take_the_visit_of_another_vehicle(app: Connection) -> None:
     vehicle_in(app, "in_testing", number="V-002")
     vehicle = vehicle_at(app, 1)
@@ -664,11 +674,11 @@ def test_every_station_has_steps(owner: Connection) -> None:
 def test_going_back_only_removes_its_own_steps(owner: Connection) -> None:
     owner.execute(
         "insert into step (station, description, manual_section)"
-        " values (1, 'Fit the door', 'M2 §3.4')"
+        " values (1, 'Montar los frenos', 'M1 §2.2'), (2, 'Montar los frenos', 'M9')"
     )
     command.downgrade(Config("alembic.ini"), "0006")
-    left = owner.execute("select description from step").fetchall()
-    assert left == [("Fit the door",)]
+    left = owner.execute("select station, manual_section from step order by station")
+    assert left.fetchall() == [(1, "M1 §2.2"), (2, "M9")]
 
 
 def test_going_back_does_not_lose_the_marks(app: Connection) -> None:

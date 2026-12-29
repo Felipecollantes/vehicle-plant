@@ -68,7 +68,11 @@ def hold_vehicle(database: Connection, vehicle_id: int) -> VehicleOut:
 
 
 def steps_of(database: Connection, vehicle: VehicleOut) -> list[StepOut]:
-    """Return the steps of its station, with the marks of this visit only."""
+    """Return the steps of its station, with the marks of this visit only.
+
+    All of them, without a limit: one left out would let the vehicle go on without it.
+    No route creates steps, so their number does not depend on who uses the API.
+    """
     if vehicle.status != "in_assembly":
         return []
     with database.cursor(row_factory=class_row(StepOut)) as cursor:

@@ -8,6 +8,8 @@ down_revision = "0005"
 
 def upgrade() -> None:
     # The database writes both numbers: `app` has no permission on these columns.
+    # If a step was already marked twice this stops at the index, and loses nothing:
+    # before this migration nobody but the administrator could create steps.
     op.execute("""
 alter table vehicle add column visit int not null default 0;
 alter table step_completion add column visit int not null default 0;
