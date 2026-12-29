@@ -533,11 +533,15 @@ def test_open_defect_of_a_scrapped_vehicle_can_be_resolved(app: Connection) -> N
     assert row == ("door", "resolved")
 
 
-def test_defect_does_not_move_to_another_vehicle(app: Connection) -> None:
+def test_defect_does_not_move_to_another_vehicle(
+    app: Connection, owner: Connection
+) -> None:
     defect = open_defect(app, vehicle_at(app, 2))
     other = vehicle_in(app, "in_assembly", number="V-002")
     with pytest.raises(errors.CheckViolation) as error:
-        app.execute("update defect set vehicle_id = %s where id = %s", (other, defect))
+        owner.execute(
+            "update defect set vehicle_id = %s where id = %s", (other, defect)
+        )
     assert constraint_of(error) == "defect_vehicle_fixed"
 
 
@@ -713,13 +717,28 @@ def test_app_has_exactly_the_agreed_permissions(owner: Connection) -> None:
         ("audit_log", "SELECT"),
         ("defect", "INSERT"),
         ("defect", "SELECT"),
-        ("defect", "UPDATE"),
         ("step", "SELECT"),
         ("step_completion", "INSERT"),
         ("step_completion", "SELECT"),
         ("vehicle", "INSERT"),
         ("vehicle", "SELECT"),
-        ("vehicle", "UPDATE"),
+    ]
+    by_column = owner.execute(
+        "select relname::text, attname::text, privilege_type::text"
+        " from pg_attribute join pg_class on pg_class.oid = attrelid,"
+        " aclexplode(attacl)"
+        " where relnamespace = 'public'::regnamespace"
+        " and grantee in (0, 'app'::regrole)"
+        " order by 1, 2"
+    ).fetchall()
+    assert by_column == [
+        ("defect", "component", "UPDATE"),
+        ("defect", "kind", "UPDATE"),
+        ("defect", "photo", "UPDATE"),
+        ("defect", "severity", "UPDATE"),
+        ("defect", "status", "UPDATE"),
+        ("vehicle", "station", "UPDATE"),
+        ("vehicle", "status", "UPDATE"),
     ]
 
 
@@ -768,6 +787,9 @@ def test_app_marks_steps_and_writes_the_log(app: Connection, owner: Connection) 
     "statement",
     [
         "delete from vehicle",
+        "update vehicle set number = 'V-999'",
+        "update defect set description = 'nothing'",
+        "update defect set vehicle_id = 0",
         "truncate vehicle cascade",
         "delete from defect",
         "truncate defect",

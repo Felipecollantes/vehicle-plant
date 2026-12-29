@@ -16,7 +16,10 @@ begin
   end if;
   execute format('revoke temporary on database %I from public', current_database());
 end $$;
-grant select, insert, update on vehicle, defect to app;
+grant select, insert on vehicle, defect to app;
+-- by column: what identifies a vehicle and the original words of a defect do not change
+grant update (status, station) on vehicle to app;
+grant update (component, kind, severity, photo, status) on defect to app;
 grant select, insert on audit_log, step_completion to app;
 grant select on step to app;
 """)

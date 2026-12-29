@@ -24,7 +24,8 @@ A migration that does not apply or does not go back; a table nobody agreed; a pe
   by changing a row that already exists.
 - Create a role only if it is missing and do not drop it in the downgrade: all the
   databases of the server share it. Never write its password.
-- Grant table by table and verb by verb. Bad: `grant all` Good: `grant select, insert on audit_log`
+- Grant table by table and verb by verb, and `update` by column: the rest must not change.
+  Bad: `grant update on defect` Good: `grant update (status) on defect`
 
 ## Mistakes we already made
 - 2026-12-29: with `for share`, a `repeatable read` transaction advanced a vehicle with an

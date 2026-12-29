@@ -74,7 +74,7 @@ begin
   update public.vehicle set status = status where id = new.vehicle_id
     returning status into current_status;
   if current_status in ('released', 'ready_for_sale', 'scrapped') then
-    raise exception 'vehicle is %: put it on hold before opening a defect', current_status
+    raise exception 'a vehicle that is % does not accept defects', current_status
       using errcode = 'check_violation', constraint = 'defect_vehicle_closed';
   end if;
   return new;
