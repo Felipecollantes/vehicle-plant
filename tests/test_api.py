@@ -8,6 +8,7 @@ from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from pathlib import Path
+from threading import Barrier
 
 import pytest
 from conftest import ADMINISTRATOR, Connection, connect
@@ -74,6 +75,18 @@ def test_the_api_has_only_the_permissions_of_app(client: TestClient) -> None:
     with app.state.pool.connection() as connection:
         assert connection.execute("select current_user").fetchone() == ("app",)
     assert client.get("/api/vehicles").status_code == 200
+
+
+def test_a_hundred_requests_at_once_all_finish(client: TestClient) -> None:
+    # Without turns, those waiting for a connection leave no thread to the others.
+    together = Barrier(100)
+
+    def ask(_: int) -> int:
+        together.wait()
+        return client.get("/api/vehicles").status_code
+
+    with ThreadPoolExecutor(100) as people:
+        assert set(people.map(ask, range(100))) == {200}
 
 
 def test_every_connection_notices_a_silent_cut(client: TestClient) -> None:

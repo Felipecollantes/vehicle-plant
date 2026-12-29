@@ -16,6 +16,9 @@ from fastapi import Request, Response
 from plant import errors
 
 SECONDS_PER_REQUEST = 15
+# The rest wait for their turn. The server has 40 threads and the pool 10 connections: if
+# those waiting for a connection took every thread, those who have one could not finish.
+REQUESTS_AT_ONCE = 30
 TOO_LARGE = 413
 
 logger = logging.getLogger(__name__)
@@ -62,7 +65,7 @@ async def follow_request(
     request.state.error = None
     request.state.given_up = False
     try:
-        async with asyncio.timeout(SECONDS_PER_REQUEST):
+        async with asyncio.timeout(SECONDS_PER_REQUEST), request.app.state.turns:
             response = await call_next(request)
         if response.status_code == TOO_LARGE:
             # The framework replaces our answer with its own, which has another shape.
