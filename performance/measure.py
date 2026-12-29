@@ -17,7 +17,7 @@ PEOPLE = (1, 8)
 
 QUERIES = {
     # The definition of docs/domain.md, written like the index `vehicle_unfinished`:
-    # that lets PostgreSQL skip the 98% of the vehicles.
+    # that lets PostgreSQL skip 99 of every 100 vehicles.
     "Stopped vehicles by station": """
 select station, count(*) from vehicle
 where status not in ('ready_for_sale', 'scrapped') and exists (

@@ -131,6 +131,8 @@ drop index door_side;
         "side text check (length(trim(lower(side))) > 0)",
         "open boolean default true",
         "exclude using gist (side with =)",
+        "create or replace trigger door_guard before update on door",
+        "alter table door enable row level security",
     ],
 )
 def test_an_unknown_kind_of_rule_stops_the_script(run: Run, rule: str) -> None:
