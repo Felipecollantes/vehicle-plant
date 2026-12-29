@@ -31,6 +31,13 @@ def test_vehicle_with_resolved_defect_advances() -> None:
     assert advance(Vehicle("V-006", station=2, defects=(defect,))).station == 3
 
 
+def test_vehicle_with_one_defect_still_open_does_not_advance() -> None:
+    scratch = Defect("Scratch", status="resolved")
+    screw = Defect("Loose screw", status="open")
+    with pytest.raises(ValueError, match="open defect"):
+        advance(Vehicle("V-010", station=2, defects=(scratch, screw)))
+
+
 def test_resolve_defect_resolves_only_the_chosen_defect() -> None:
     scratch = Defect("Scratch", status="open")
     screw = Defect("Loose screw", status="open")
