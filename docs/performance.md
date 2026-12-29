@@ -65,25 +65,25 @@ The query of stopped vehicles must say the same as its index and as `docs/domain
 
 Measured on 2026-12-29 with the same million vehicles, one server process and the permissions of `app`. Nobody pauses
 between requests, so 100 at once are many more than 100 people looking at their screens. Each cell is the time that 95
-of every 100 requests do not exceed.
+of every 100 requests do not exceed, in the worse of two runs.
 
 | | 8 at once | 40 at once | 100 at once |
 |---|---|---|---|
-| First page of vehicles | 16 ms | 64 ms | 173 ms |
-| A page in the middle | 13 ms | 62 ms | 196 ms |
-| One vehicle | 13 ms | 62 ms | 147 ms |
-| The steps of one in assembly | 14 ms | 62 ms | 162 ms |
-| Its defects, with one or none | 15 ms | 70 ms | 175 ms |
-| Create a vehicle | 20 ms | 83 ms | 180 ms |
+| First page of vehicles | 20 ms | 71 ms | 182 ms |
+| A page in the middle | 16 ms | 78 ms | 228 ms |
+| One vehicle | 12 ms | 59 ms | 166 ms |
+| The steps of one in assembly | 15 ms | 81 ms | 231 ms |
+| The defects of one that has them | 16 ms | 129 ms | 363 ms |
+| Create a vehicle | 18 ms | 88 ms | 267 ms |
 
-No request failed. The times vary with whatever else the computer does: in two earlier runs, the first page with 100 at
-once took 316 and 320 ms.
+No request failed. The times vary with whatever else the computer does: in the other run, the defects took 73 ms with 40
+at once and 169 ms with 100.
 
-**The limit.** The API answers between 626 and 894 requests per second, the same with 8 at once as with 100: with more
-people, each one waits longer. Its process used 1.2 cores all the time. A second process answered between 8 % and 24 %
-more with 40 and 100 at once, so it is not the only limit. To repeat both: read the processor time of the process in
-`/proc` every eight seconds, and start the API with `--workers 2`. We have not found the other: the script, the API and
-PostgreSQL shared the same computer.
+**The limit.** The API answers between 476 and 886 requests per second, and with more people it does not answer more: each
+one waits longer. Its process used 1.2 cores all the time. A second process answered between 8 % and 24 % more with 40 and
+100 at once, so it is not the only limit. We have not found the other: the script, the API and PostgreSQL shared the same
+computer. To repeat both, read the processor time of the process in `/proc` every eight seconds, and start the API with
+`--workers 2`.
 
 ## What this does not measure
 

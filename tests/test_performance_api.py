@@ -33,17 +33,23 @@ def test_each_list_is_timed_with_vehicles_that_have_it(
 
 
 class OtherServer(BaseHTTPRequestHandler):
-    """The server of another database, which does not know these vehicles."""
+    """The server of another database: it has these vehicles, with other numbers."""
 
     received: list[str]
 
     def do_GET(self) -> None:
-        self.received.append(self.path)
-        self.send_error(404)
+        self.answer("GET")
 
     def do_POST(self) -> None:
-        self.received.append("a new vehicle")
-        self.send_error(404)
+        self.answer("POST")
+
+    def answer(self, method: str) -> None:
+        self.received.append(method)
+        body = b'{"number": "other"}'
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
 
     def log_message(self, format: str, *args: object) -> None:
         """Do not write each request among the results of the tests."""
@@ -71,6 +77,5 @@ def test_it_creates_nothing_in_the_server_of_another_database(
         check=False,
     )
     assert result.returncode == 1
-    assert "answered 404" in result.stderr
-    assert OtherServer.received
-    assert "a new vehicle" not in OtherServer.received
+    assert "uses another database" in result.stderr
+    assert OtherServer.received == ["GET"]

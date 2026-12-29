@@ -117,7 +117,7 @@ uv run --locked python performance/measure.py
 ```
 
 From a container, `localhost` is the container itself: write `host.docker.internal` in `MIGRATION_DATABASE_URL`, and set
-`PERFORMANCE_DATABASE_URL` to the same address for the scripts.
+`PERFORMANCE_DATABASE_URL` to the same address for the scripts. The API of the last step needs it in `DATABASE_URL` too.
 
 To see how it was without the indexes, remove them, measure, and create them again:
 
