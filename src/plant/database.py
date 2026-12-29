@@ -1,15 +1,21 @@
 """Lend each request a connection, inside one transaction."""
 
-from collections.abc import Iterator
+import asyncio
+from collections.abc import AsyncIterator, Iterator
 from typing import Annotated
 
 import psycopg
 from fastapi import Depends, Request
-from psycopg_pool import ConnectionPool
+from psycopg_pool import ConnectionPool, TooManyRequests
 
 type Connection = psycopg.Connection[tuple[object, ...]]
 type Pool = ConnectionPool[Connection]
 
+# Also the requests that use the database at once: the rest wait for their turn. If they
+# waited in the pool they would take the 40 threads of the server, and those who already
+# have a connection need one to finish.
+CONNECTIONS = 10
+SECONDS_FOR_A_TURN = 5
 SECONDS_FOR_A_CONNECTION = 2
 SECONDS_PER_QUERY = 5
 # Later than this it stops waiting longer each time, and every request tries again.
@@ -34,7 +40,7 @@ def create_pool(address: str) -> Pool:
     return ConnectionPool(
         address,
         min_size=1,
-        max_size=10,
+        max_size=CONNECTIONS,
         timeout=SECONDS_FOR_A_CONNECTION,
         reconnect_timeout=SECONDS_RECONNECTING,
         kwargs={"autocommit": True, **SILENT_CUT},
@@ -45,7 +51,24 @@ def create_pool(address: str) -> Pool:
     )
 
 
-def begin(request: Request) -> Iterator[Connection]:
+async def wait_for_turn(request: Request) -> AsyncIterator[None]:
+    """Wait without a thread, and after the body: a slow sender takes no turn."""
+    turns = request.app.state.turns
+    try:
+        async with asyncio.timeout(SECONDS_FOR_A_TURN):
+            await turns.acquire()
+    except TimeoutError as error:
+        raise TooManyRequests(f"no turn in {SECONDS_FOR_A_TURN} seconds") from error
+    try:
+        yield
+    finally:
+        turns.release()
+
+
+Turn = Annotated[None, Depends(wait_for_turn, scope="function")]
+
+
+def begin(request: Request, _turn: Turn) -> Iterator[Connection]:
     with request.app.state.pool.connection() as connection, connection.transaction():
         yield connection
         if request.state.given_up:

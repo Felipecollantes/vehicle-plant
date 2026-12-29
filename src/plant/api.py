@@ -1,5 +1,6 @@
 """The API of the plant. README.md says how to start it."""
 
+import asyncio
 import os
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
@@ -9,7 +10,7 @@ from fastapi import APIRouter, FastAPI
 from fastapi.openapi.utils import get_openapi
 
 from plant import errors, journey, logs, vehicles
-from plant.database import create_pool
+from plant.database import CONNECTIONS, create_pool
 
 MAX_BODY_BYTES = 64 * 1024
 
@@ -17,6 +18,7 @@ MAX_BODY_BYTES = 64 * 1024
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     logs.configure()
+    app.state.turns = asyncio.Semaphore(CONNECTIONS)
     # It does not wait for the database: without it, each request answers 503.
     with create_pool(os.environ["DATABASE_URL"]) as app.state.pool:
         yield

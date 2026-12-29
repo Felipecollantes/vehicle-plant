@@ -1,5 +1,6 @@
 """Prove the API with a real PostgreSQL and the permissions of `app`."""
 
+import asyncio
 import json
 import logging
 import re
@@ -7,6 +8,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from pathlib import Path
+from threading import Barrier, Semaphore
 
 import pytest
 from conftest import ADMINISTRATOR, Connection, connect
@@ -15,10 +17,12 @@ from httpx2 import Response as Answer
 from psycopg import errors as database_errors
 from psycopg import sql
 from psycopg.conninfo import conninfo_to_dict, make_conninfo
+from starlette.types import Message
 
 import plant.database
 from plant import errors, logs
 from plant.api import MAX_BODY_BYTES, app
+from plant.database import CONNECTIONS
 
 NEW = {"number": "V-001", "model": "M1", "manual_version": "1.0"}
 ID = re.compile(r"[0-9a-f]{32}")
@@ -58,6 +62,80 @@ def test_the_api_has_only_the_permissions_of_app(client: TestClient) -> None:
     with app.state.pool.connection() as connection:
         assert connection.execute("select current_user").fetchone() == ("app",)
     assert client.get("/api/vehicles").status_code == 200
+
+
+def test_a_hundred_requests_at_once_all_finish(client: TestClient) -> None:
+    # Without turns, those waiting for a connection leave no thread to the others.
+    together = Barrier(100)
+
+    def ask(_: int) -> int:
+        together.wait()
+        return client.get("/api/vehicles").status_code
+
+    with ThreadPoolExecutor(100) as people:
+        assert set(people.map(ask, range(100))) == {200}
+
+
+def test_slow_senders_do_not_take_the_turns(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(logs, "SECONDS_PER_REQUEST", 1)
+    arrived = Semaphore(0)
+
+    async def never_finish() -> Message:
+        arrived.release()
+        await asyncio.sleep(2)
+        return {"type": "http.disconnect"}
+
+    async def ignore(_: Message) -> None:
+        pass
+
+    scope = {
+        "type": "http",
+        "method": "POST",
+        "path": "/api/vehicles",
+        "query_string": b"",
+        "headers": [(b"content-type", b"application/json")],
+    }
+    assert client.portal is not None
+    for _ in range(CONNECTIONS):
+        client.portal.start_task_soon(app, dict(scope), never_finish, ignore)
+    assert all(arrived.acquire(timeout=5) for _ in range(CONNECTIONS))
+    assert client.get("/api/vehicles").status_code == 200
+
+
+def test_waiting_for_a_turn_has_a_limit(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    monkeypatch.setattr(plant.database, "SECONDS_FOR_A_TURN", 0.3)
+    turns = asyncio.Semaphore(0)
+    monkeypatch.setattr(app.state, "turns", turns)
+    answer = client.get("/api/vehicles")
+    found = problem(answer, "service_unavailable")
+    assert "retry-after" in answer.headers
+    (cause,) = [each for each in lines(caplog) if "cause" in each]
+    assert "no turn in 0.3 seconds" in str(cause["cause"])
+    assert cause["request_id"] == found.request_id
+    assert client.portal is not None
+    client.portal.call(turns.release)
+    assert client.get("/api/vehicles").status_code == 200
+
+
+def test_a_slow_database_does_not_reject_those_who_wait(
+    client: TestClient, database: str
+) -> None:
+    def ask(_: int) -> int:
+        return client.get("/api/vehicles").status_code
+
+    with ThreadPoolExecutor(30) as people, closing(connect(database)) as other:
+        with other.transaction():
+            other.execute("lock table vehicle")
+            waiting = people.map(ask, range(30))
+            # Longer than the wait for a connection, shorter than the wait for a turn.
+            time.sleep(3)
+        assert set(waiting) == {200}
 
 
 def test_every_connection_notices_a_silent_cut(client: TestClient) -> None:
