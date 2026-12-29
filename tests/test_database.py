@@ -907,3 +907,34 @@ def test_stopped_vehicles_are_counted_once_and_without_the_scrapped(
     queries = runpy.run_path("performance/measure.py")["QUERIES"]
     stopped = app.execute(queries["Stopped vehicles by station"]).fetchall()
     assert stopped == [(1, 1), (5, 2)]
+
+
+def test_postgresql_chooses_the_indexes(owner: Connection) -> None:
+    runpy.run_path("performance/load.py")["load"](owner, 50_000)
+    queries = runpy.run_path("performance/measure.py")["QUERIES"]
+    expected = {
+        "Stopped vehicles by station": ["defect_open", "vehicle_unfinished"],
+        "History of a vehicle": ["audit_log_vehicle"],
+        "Defects of a vehicle": ["defect_vehicle"],
+    }
+    for name, indexes in expected.items():
+        rows = owner.execute(f"explain {queries[name]}".encode(), {"vehicle": 5})
+        plan = "\n".join(str(line) for (line,) in rows)
+        assert [index for index in indexes if index in plan] == indexes, plan
+        assert "Seq Scan" not in plan
+
+
+def test_advancing_does_not_read_the_whole_table_of_defects(owner: Connection) -> None:
+    runpy.run_path("performance/load.py")["load"](owner, 20_000)
+    vehicle = new_id(
+        owner,
+        "select id from vehicle where status = 'in_assembly' and station = 1"
+        " and mod(id, 5) <> 0 limit 1",
+    )
+    whole_reads: LiteralString = (
+        "select seq_scan from pg_stat_xact_user_tables where relname = 'defect'"
+    )
+    with owner.transaction():
+        before = new_id(owner, whole_reads)
+        move(owner, vehicle, "in_assembly", 2)
+        assert new_id(owner, whole_reads) == before

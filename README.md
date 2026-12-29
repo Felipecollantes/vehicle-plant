@@ -52,6 +52,14 @@ uv run --locked python performance/load.py
 uv run --locked python performance/measure.py
 ```
 
+To see how it was without the indexes, remove them, measure, and create them again:
+
+```sh
+MIGRATION_DATABASE_URL=postgresql://postgres:postgres@localhost:5433/postgres uv run --locked alembic downgrade 0003
+uv run --locked python performance/measure.py
+MIGRATION_DATABASE_URL=postgresql://postgres:postgres@localhost:5433/postgres uv run --locked alembic upgrade head
+```
+
 Delete that database, and only that one:
 
 ```sh
