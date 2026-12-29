@@ -1,4 +1,5 @@
-A small Python model of a vehicle assembly plant: vehicles move from station to station, and none advances with an open defect.
+A vehicle assembly plant: vehicles move from station to station, and none advances with an open defect. For now it is a
+PostgreSQL database that enforces the rules in `docs/domain.md`.
 
 Run every command from the root of the repository.
 
