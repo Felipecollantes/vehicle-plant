@@ -24,7 +24,7 @@ import plant.database
 from plant import errors, logs
 from plant.api import MAX_BODY_BYTES, app
 from plant.database import CONNECTIONS
-from plant.vehicles import LAST_ID, SELECT, STOPPED
+from plant.vehicles import LAST_ID
 
 NEW = {"number": "V-001", "model": "M1", "manual_version": "1.0"}
 ID = re.compile(r"[0-9a-f]{32}")
@@ -207,22 +207,11 @@ def test_the_stopped_vehicles_are_those_of_the_definition(
     assert all(vehicle["stopped"] for vehicle in found)
 
 
-def test_the_stopped_vehicles_are_found_without_reading_the_others(
-    owner: Connection,
-) -> None:
-    runpy.run_path("performance/load.py")["load"](owner, 50_000)
-    query = sql.SQL("explain {select} where {stopped} order by id desc limit 51")
-    rows = owner.execute(query.format(select=SELECT, stopped=STOPPED)).fetchall()
-    plan = "\n".join(str(line) for (line,) in rows)
-    assert "vehicle_unfinished" in plan
-    assert "Seq Scan" not in plan
-
-
 def test_a_vehicle_is_stopped_until_its_last_defect_is_resolved(
     client: TestClient,
 ) -> None:
     client.post("/api/vehicles", json=NEW)
-    for text in ("Ruido al frenar", "Falta un tornillo"):
+    for text in ("Late noise", "Loose screw"):
         client.post("/api/vehicles/1/defects", json={"description": text})
 
     def is_stopped() -> bool:

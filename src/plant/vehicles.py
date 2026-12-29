@@ -53,6 +53,11 @@ SELECT = sql.SQL(
     "select id, number, model, manual_version, status, station, visit,"
     " {stopped} as stopped from vehicle"
 ).format(stopped=STOPPED)
+PAGE = sql.SQL(
+    "{select} where id < %(before)s and {chosen} order by id desc limit %(limit)s"
+)
+PAGE_OF_ALL = PAGE.format(select=SELECT, chosen=sql.SQL("true"))
+PAGE_OF_STOPPED = PAGE.format(select=SELECT, chosen=STOPPED)
 
 router = APIRouter(prefix="/vehicles", tags=["vehicles"])
 
@@ -124,14 +129,11 @@ def list_vehicles(
     database: Database, page: Annotated[VehiclePageIn, Query()]
 ) -> VehiclePage:
     """Return the newest first."""
-    chosen = STOPPED if page.stopped else sql.SQL("true")
+    query = PAGE_OF_STOPPED if page.stopped else PAGE_OF_ALL
     with database.cursor(row_factory=class_row(VehicleOut)) as cursor:
         # One more than asked says whether there is another page.
         rows = cursor.execute(
-            sql.SQL(
-                "{select} where id < %s and {chosen} order by id desc limit %s"
-            ).format(select=SELECT, chosen=chosen),
-            (page.before, page.limit + 1),
+            query, {"before": page.before, "limit": page.limit + 1}
         ).fetchall()
     items = rows[: page.limit]
     return VehiclePage(

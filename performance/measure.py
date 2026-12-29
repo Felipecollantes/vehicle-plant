@@ -7,6 +7,9 @@ from contextlib import closing
 from statistics import quantiles
 
 import psycopg
+from psycopg import sql
+
+from plant.vehicles import PAGE_OF_ALL, PAGE_OF_STOPPED, STOPPED
 
 ADDRESS = os.environ.get(
     "PERFORMANCE_DATABASE_URL", "postgresql://postgres:postgres@localhost:5433/postgres"
@@ -15,28 +18,28 @@ SECONDS = 5
 MINIMUM_RUNS = 20
 PEOPLE = (1, 8)
 
-QUERIES = {
-    # The definition of docs/domain.md, written like the index `vehicle_unfinished`:
-    # that lets PostgreSQL skip 99 of every 100 vehicles.
-    "Stopped vehicles by station": """
-select station, count(*) from vehicle
-where status not in ('ready_for_sale', 'scrapped') and exists (
-  select 1 from defect where vehicle_id = vehicle.id and defect.status = 'open'
-)
+type Query = sql.SQL | sql.Composed
+
+QUERIES: dict[str, Query] = {
+    "Stopped vehicles by station": sql.SQL("""
+select station, count(*) from vehicle where {stopped}
 group by station order by station
-""",
-    "History of a vehicle": """
+""").format(stopped=STOPPED),
+    # The two of the API, each time from another vehicle.
+    "A page of vehicles": PAGE_OF_ALL,
+    "A page of stopped vehicles": PAGE_OF_STOPPED,
+    "History of a vehicle": sql.SQL("""
 select happened_at, actor, action from audit_log
 where vehicle_id = %(vehicle)s order by happened_at desc, id desc limit 50
-""",
-    "Defects of a vehicle": """
+"""),
+    "Defects of a vehicle": sql.SQL("""
 select id, description, component, kind, severity, status from defect
 where vehicle_id = %(vehicle)s order by id
-""",
-    "Advance a vehicle": """
+"""),
+    "Advance a vehicle": sql.SQL("""
 update vehicle set station = station + 1 where id = %(vehicle)s
 returning station
-""",
+"""),
 }
 # Those that `Advance a vehicle` can move: it is undone after timing it.
 READY_TO_ADVANCE = """
@@ -48,7 +51,12 @@ where status = 'in_assembly' and station < 5 and not exists (
 ALL = "select id::int from vehicle"
 
 
-def time_one_person(person: int, query: str, vehicles: list[int]) -> list[float]:
+def choose(vehicle: int) -> dict[str, int]:
+    """Return the values for any of the queries."""
+    return {"vehicle": vehicle, "before": vehicle, "limit": 51}
+
+
+def time_one_person(person: int, query: Query, vehicles: list[int]) -> list[float]:
     """Return the milliseconds of each run, jumping all over the table."""
     times: list[float] = []
     with closing(psycopg.connect(ADDRESS, autocommit=True)) as connection:
@@ -58,12 +66,12 @@ def time_one_person(person: int, query: str, vehicles: list[int]) -> list[float]
             vehicle = vehicles[run * 611_953 % len(vehicles)]
             with connection.transaction(force_rollback=True):
                 start = time.perf_counter()
-                connection.execute(query.encode(), {"vehicle": vehicle}).fetchall()
+                connection.execute(query, choose(vehicle)).fetchall()
                 times.append((time.perf_counter() - start) * 1000)
     return times
 
 
-def time_people(people: int, query: str, vehicles: list[int]) -> str:
+def time_people(people: int, query: Query, vehicles: list[int]) -> str:
     with ThreadPoolExecutor(people) as pool:
         runs = pool.map(
             lambda person: time_one_person(person, query, vehicles), range(people)
@@ -88,8 +96,10 @@ def main() -> None:
                 print(time_people(people, query, vehicles))
             with connection.transaction(force_rollback=True):
                 plan = connection.execute(
-                    f"explain (analyze, buffers, costs off) {query}".encode(),
-                    {"vehicle": vehicles[len(vehicles) // 2]},
+                    sql.SQL("explain (analyze, buffers, costs off) {query}").format(
+                        query=query
+                    ),
+                    choose(vehicles[len(vehicles) // 2]),
                 )
                 print("\n".join(str(line) for (line,) in plan))
 
