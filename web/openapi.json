@@ -76,6 +76,16 @@
               "default": 50,
               "title": "Limit"
             }
+          },
+          {
+            "name": "stopped",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Stopped"
+            }
           }
         ],
         "responses": {
@@ -881,6 +891,10 @@
           "visit": {
             "type": "integer",
             "title": "Visit"
+          },
+          "stopped": {
+            "type": "boolean",
+            "title": "Stopped"
           }
         },
         "type": "object",
@@ -891,7 +905,8 @@
           "manual_version",
           "status",
           "station",
-          "visit"
+          "visit",
+          "stopped"
         ],
         "title": "VehicleOut"
       },

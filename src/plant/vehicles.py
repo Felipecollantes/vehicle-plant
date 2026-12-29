@@ -3,6 +3,7 @@
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Path, Query
+from psycopg import sql
 from psycopg.rows import class_row, scalar_row
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
@@ -42,6 +43,22 @@ Number = Annotated[
 ]
 Id = Annotated[int, Path(ge=1, le=LAST_ID)]
 
+# The definition of docs/domain.md, written like the index `vehicle_unfinished`: that
+# lets PostgreSQL skip the finished vehicles.
+STOPPED = sql.SQL(
+    "status not in ('ready_for_sale', 'scrapped') and exists ("
+    " select from defect where vehicle_id = vehicle.id and defect.status = 'open')"
+)
+SELECT = sql.SQL(
+    "select id, number, model, manual_version, status, station, visit,"
+    " {stopped} as stopped from vehicle"
+).format(stopped=STOPPED)
+PAGE = sql.SQL(
+    "{select} where id < %(before)s and {chosen} order by id desc limit %(limit)s"
+)
+PAGE_OF_ALL = PAGE.format(select=SELECT, chosen=sql.SQL("true"))
+PAGE_OF_STOPPED = PAGE.format(select=SELECT, chosen=STOPPED)
+
 router = APIRouter(prefix="/vehicles", tags=["vehicles"])
 
 
@@ -62,6 +79,12 @@ class PageIn(BaseModel):
     limit: int = Field(50, ge=1, le=100)
 
 
+class VehiclePageIn(PageIn):
+    """`stopped` leaves only the vehicles that are."""
+
+    stopped: bool = False
+
+
 class VehicleOut(BaseModel):
     id: int
     number: str
@@ -71,6 +94,8 @@ class VehicleOut(BaseModel):
     station: int
     # How many times it has entered a station: marks of other visits do not count.
     visit: int
+    # With an open defect and not finished: the web does not work it out again.
+    stopped: bool
 
 
 class VehiclePage(BaseModel):
@@ -100,14 +125,15 @@ def create_vehicle(new: VehicleIn, database: Database) -> VehicleOut:
 
 
 @router.get("")
-def list_vehicles(database: Database, page: Annotated[PageIn, Query()]) -> VehiclePage:
+def list_vehicles(
+    database: Database, page: Annotated[VehiclePageIn, Query()]
+) -> VehiclePage:
     """Return the newest first."""
+    query = PAGE_OF_STOPPED if page.stopped else PAGE_OF_ALL
     with database.cursor(row_factory=class_row(VehicleOut)) as cursor:
         # One more than asked says whether there is another page.
         rows = cursor.execute(
-            "select id, number, model, manual_version, status, station, visit from vehicle"
-            " where id < %s order by id desc limit %s",
-            (page.before, page.limit + 1),
+            query, {"before": page.before, "limit": page.limit + 1}
         ).fetchall()
     items = rows[: page.limit]
     return VehiclePage(
@@ -119,8 +145,7 @@ def list_vehicles(database: Database, page: Annotated[PageIn, Query()]) -> Vehic
 def read_vehicle(vehicle_id: Id, database: Database) -> VehicleOut:
     with database.cursor(row_factory=class_row(VehicleOut)) as cursor:
         vehicle = cursor.execute(
-            "select id, number, model, manual_version, status, station, visit from vehicle"
-            " where id = %s",
+            sql.SQL("{select} where id = %s").format(select=SELECT),
             (vehicle_id,),
         ).fetchone()
     if vehicle is None:

@@ -4,6 +4,7 @@ import asyncio
 import json
 import logging
 import re
+import runpy
 import time
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
@@ -23,6 +24,7 @@ import plant.database
 from plant import errors, logs
 from plant.api import MAX_BODY_BYTES, app
 from plant.database import CONNECTIONS
+from plant.vehicles import LAST_ID
 
 NEW = {"number": "V-001", "model": "M1", "manual_version": "1.0"}
 ID = re.compile(r"[0-9a-f]{32}")
@@ -46,12 +48,24 @@ def lines(caplog: pytest.LogCaptureFixture) -> list[dict[str, object]]:
     return [json.loads(formatter.format(each)) for each in ours]
 
 
+def test_only_a_long_answer_travels_compressed(client: TestClient) -> None:
+    for number in range(10):
+        client.post("/api/vehicles", json=NEW | {"number": f"V-{number}"})
+    compressed = {"Accept-Encoding": "gzip"}
+    long = client.get("/api/vehicles", headers=compressed)
+    assert long.headers["content-encoding"] == "gzip"
+    assert len(long.json()["items"]) == 10
+    short = client.get("/api/vehicles/1", headers=compressed)
+    assert "content-encoding" not in short.headers
+
+
 def test_a_new_vehicle_is_planned_and_noted(
     client: TestClient, owner: Connection
 ) -> None:
     answer = client.post("/api/vehicles", json=NEW)
     assert answer.status_code == 201
     vehicle = {"id": 1, **NEW, "status": "planned", "station": 0, "visit": 0}
+    vehicle["stopped"] = False
     assert answer.json() == vehicle
     assert client.get("/api/vehicles/1").json() == vehicle
     noted = owner.execute("select vehicle_id, actor, action from audit_log").fetchall()
@@ -179,6 +193,67 @@ def test_a_page_has_50_vehicles_unless_told(
     assert (len(page["items"]), page["next"]) == (50, 2)
 
 
+def test_the_stopped_vehicles_are_those_of_the_definition(
+    client: TestClient, owner: Connection
+) -> None:
+    runpy.run_path("performance/load.py")["load"](owner, 20_000)
+    expected = owner.execute(
+        "select distinct vehicle_id from defect join vehicle on vehicle.id = vehicle_id"
+        " where defect.status = 'open'"
+        " and vehicle.status not in ('scrapped', 'ready_for_sale') order by 1 desc"
+    ).fetchall()
+    # Several pages, and at least one scrapped vehicle that must not be here.
+    assert len(expected) > 20
+    assert owner.execute(
+        "select from defect join vehicle on vehicle.id = vehicle_id"
+        " where defect.status = 'open' and vehicle.status = 'scrapped'"
+    ).fetchall()
+    found, before = [], LAST_ID
+    while before:
+        address = f"/api/vehicles?stopped=true&limit=20&before={before}"
+        page = client.get(address).json()
+        found += page["items"]
+        before = page["next"]
+    assert [(vehicle["id"],) for vehicle in found] == expected
+    assert all(vehicle["stopped"] for vehicle in found)
+
+
+def test_a_scrapped_vehicle_with_an_open_defect_is_not_stopped(
+    client: TestClient,
+) -> None:
+    client.post("/api/vehicles", json=NEW)
+    client.post("/api/vehicles/1/moves", json={"status": "in_assembly", "station": 1})
+    client.post("/api/vehicles/1/defects", json={"description": "Bent chassis"})
+    for status in ("in_rework", "scrapped"):
+        assert client.get("/api/vehicles/1").json()["stopped"]
+        client.post("/api/vehicles/1/moves", json={"status": status})
+    vehicle = client.get("/api/vehicles/1").json()
+    assert (vehicle["status"], vehicle["stopped"]) == ("scrapped", False)
+    assert client.get("/api/vehicles").json()["items"] == [vehicle]
+
+
+def test_a_vehicle_is_stopped_until_its_last_defect_is_resolved(
+    client: TestClient,
+) -> None:
+    client.post("/api/vehicles", json=NEW)
+    for text in ("Late noise", "Loose screw"):
+        client.post("/api/vehicles/1/defects", json={"description": text})
+
+    def is_stopped() -> bool:
+        (listed,) = client.get("/api/vehicles").json()["items"]
+        read = client.get("/api/vehicles/1").json()
+        assert listed == read
+        only_stopped = client.get("/api/vehicles?stopped=true").json()["items"]
+        assert only_stopped == [read] * read["stopped"]
+        return read["stopped"]
+
+    assert is_stopped()
+    client.post("/api/defects/1/resolution")
+    assert is_stopped()
+    client.post("/api/defects/2/resolution")
+    assert not is_stopped()
+
+
 def test_a_repeated_number_is_rejected_and_not_noted(
     client: TestClient, owner: Connection
 ) -> None:
@@ -249,6 +324,7 @@ def test_every_wrong_field_is_listed(client: TestClient) -> None:
         (f"/api/vehicles?before={2**53}", "query", "before"),
         (f"/api/vehicles?before={2**63}", "query", "before"),
         ("/api/vehicles?befor=51", "query", "befor"),
+        ("/api/vehicles?stopped=perhaps", "query", "stopped"),
         ("/api/vehicles/0", "path", "vehicle_id"),
         (f"/api/vehicles/{2**53}", "path", "vehicle_id"),
         (f"/api/vehicles/{2**63}", "path", "vehicle_id"),

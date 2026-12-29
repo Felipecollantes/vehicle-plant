@@ -3,3 +3,7 @@ __pycache__/
 .*_cache/
 .env*
 .claude/settings.local.json
+node_modules/
+dist/
+web/src/schema.d.ts
+web/test-results/

@@ -4,15 +4,18 @@ import asyncio
 import os
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, FastAPI
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.openapi.utils import get_openapi
 
 from plant import defects, errors, journey, logs, vehicles
 from plant.database import CONNECTIONS, create_pool
 
 MAX_BODY_BYTES = 64 * 1024
+WEB = Path("web/dist")
 
 
 @asynccontextmanager
@@ -44,6 +47,8 @@ app = FastAPI(
     responses={"default": {"model": errors.Problem, "description": "An error"}},
 )
 app.openapi = describe_contract
+# Before `follow_request`, which hides from it the size of the answer.
+app.add_middleware(GZipMiddleware)
 app.middleware("http")(logs.follow_request)
 errors.install(app)
 
@@ -53,3 +58,7 @@ api.include_router(vehicles.router)
 api.include_router(journey.router)
 api.include_router(defects.router)
 app.include_router(api)
+
+# The API also works alone, without having built the web.
+if WEB.is_dir():
+    app.frontend("/", directory=WEB)

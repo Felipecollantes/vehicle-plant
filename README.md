@@ -1,6 +1,6 @@
 A vehicle assembly plant: vehicles move from station to station, and none advances with an open defect. For now it is a
-PostgreSQL database, an API that creates vehicles, marks their steps, moves them and keeps their defects, and a simulator
-that takes vehicles through the whole plant. `docs/domain.md` says which rules are already enforced
+PostgreSQL database, an API that creates vehicles, marks their steps, moves them and keeps their defects, a simulator that takes
+vehicles through the whole plant, and the first page of the web. `docs/domain.md` says which rules are already enforced
 and which are pending; `docs/errors.md`, every error that the API can answer with.
 [docs/architecture.md](docs/architecture.md) shows the main parts, what exists and what is planned, and why.
 
@@ -8,10 +8,13 @@ Run every command from the root of the repository.
 
 ## Install
 
-Needs [uv](https://docs.astral.sh/uv/).
+Needs [uv](https://docs.astral.sh/uv/) and [Node](https://nodejs.org/) 24 with npm 11.10 or later. The last line downloads the browsers of the tests,
+once.
 
 ```sh
 uv sync
+npm --prefix web ci
+npm --prefix web exec -- playwright install chromium webkit
 ```
 
 ## Start the database
@@ -65,6 +68,21 @@ list of errors, write it again; with `--check` it only says whether it is out of
 uv run --locked python -m plant.contract
 ```
 
+## Open the web
+
+The API serves it at http://localhost:8000, if it was already built when the API started:
+
+```sh
+npm --prefix web run client
+npm --prefix web run build
+```
+
+While you change it, this shows each change at once at http://localhost:5173. It needs the API running:
+
+```sh
+npm --prefix web run dev
+```
+
 ## Launch the simulator
 
 Needs the API running. It takes twenty vehicles through the whole plant as a person would, only through the API. Some have
@@ -84,7 +102,7 @@ uv run --locked python -m plant.simulator http://localhost:8000 7 --prefix SECON
 
 ## Check
 
-Needs uv, Git, a local `main` branch to compare with and the database running. It must say `ACCEPTED`.
+Needs everything of "Install", Git, a local `main` branch to compare with and the database running. It must say `ACCEPTED`.
 The tests create their own databases and delete them. They use the local administrator; for another
 server, set `TEST_DATABASE_URL`.
 
