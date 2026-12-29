@@ -57,6 +57,23 @@ After changing the list of errors, write its document again:
 uv run --locked python -m plant.errors
 ```
 
+## Launch the simulator
+
+Needs the API running. It takes twenty vehicles through the whole plant as a person would, only through the API. Some have
+a defect and are repaired; one keeps it open and stays stopped. It ends saying which one and why, or stops at the first
+answer it does not expect. It leaves its vehicles in the database, and no route deletes them.
+
+```sh
+uv run --locked python -m plant.simulator http://localhost:8000 7
+```
+
+The `7` is the seed: the same one repeats the same decisions, and another one takes other paths. To launch it again with the
+same database, change the start of the vehicle numbers with `--prefix`, here `SECOND`. `--vehicles` changes how many.
+
+```sh
+uv run --locked python -m plant.simulator http://localhost:8000 7 --prefix SECOND
+```
+
 ## Check
 
 Needs uv, Git, a local `main` branch to compare with and the database running. It must say `ACCEPTED`.

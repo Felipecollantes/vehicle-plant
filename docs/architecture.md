@@ -3,7 +3,7 @@
 The rules of the plant are in [domain.md](domain.md). This page shows the parts of the system, and which ones exist.
 
 **Today the database exists, and the first part of the API: create vehicles, mark their
-steps, move them and keep their defects.** Everything with a dashed border is planned. The agent that will investigate problems,
+steps, move them and keep their defects. The simulator uses it.** Everything with a dashed border is planned. The agent that will investigate problems,
 with its own user `worker`, is not drawn yet: rule 7 of [domain.md](domain.md) already limits it.
 
 ```mermaid
@@ -30,13 +30,13 @@ flowchart TB
 
     people -. "Use, in a browser [HTTP]" .-> web
     web -. "Sends requests to [JSON over HTTP]" .-> api
-    simulator -. "Sends requests to [JSON over HTTP]" .-> api
-    api -. "Reads and writes as the user app [SQL, psycopg]" .-> database
+    simulator -- "Sends requests to [JSON over HTTP]" --> api
+    api -- "Reads and writes as the user app [SQL, psycopg]" --> database
 
     classDef today fill:#1f6f43,stroke:#0f3d24,color:#ffffff
     classDef later fill:#ffffff,stroke:#555555,color:#222222,stroke-dasharray:6 4
-    class database,api,exists today
-    class people,simulator,web,planned later
+    class database,api,simulator,exists today
+    class people,web,planned later
 ```
 
 It follows the container diagram of the [C4 model](https://c4model.com/diagrams/container), where a container is an
@@ -46,7 +46,7 @@ application or a data store, not a Docker container.
   migrations. The tests act as `app`, the user of the API.
 - **API.** The only way in for the web and the simulator. It still has to add the rules that `domain.md` assigns to it.
 - **Web.** It will talk only to the API, never to the database.
-- **Simulator.** It will use the API without shortcuts, to prove that whole journeys work.
+- **Simulator.** It uses the API without shortcuts, to prove that whole journeys work.
 
 ## Decisions
 
