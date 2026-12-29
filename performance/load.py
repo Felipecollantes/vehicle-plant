@@ -73,6 +73,11 @@ def load(connection: psycopg.Connection[tuple[object, ...]], vehicles: int) -> N
     if connection.execute("select 1 from vehicle limit 1").fetchone():
         sys.exit("The database already has vehicles: nothing was loaded")
     with connection.transaction():
+        # Without vehicles these are empty, but an interrupted load has used up numbers,
+        # and the events need vehicles numbered from 1.
+        connection.execute(
+            "truncate vehicle, defect, step_completion, audit_log restart identity"
+        )
         # Switches off the guards and the foreign keys, only here: a vehicle would have
         # to go through the whole plant. tests/test_database.py checks the result.
         connection.execute("set local session_replication_role = replica")

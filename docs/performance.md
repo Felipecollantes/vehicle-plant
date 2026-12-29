@@ -20,8 +20,8 @@ query at a time.
 | Defects of a vehicle | 16 ms | 26 ms | Yes |
 
 The three read a whole table to find a few rows, each with three processes. The history reads the 19.9 million rows of
-`audit_log` to return 20. The defects of a vehicle meet the limit only because nobody else is asking: this is also
-the question the database asks each time a vehicle advances.
+`audit_log` to return 20. The defects of a vehicle meet the limit, but with one
+query at a time: whether they do with several people at once is not measured yet.
 
 ## What this does not measure
 

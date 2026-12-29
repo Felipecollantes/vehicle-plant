@@ -845,6 +845,9 @@ def test_app_is_denied(app: Connection, statement: LiteralString) -> None:
 
 def test_the_invented_plant_obeys_the_rules(owner: Connection) -> None:
     load = runpy.run_path("performance/load.py")["load"]
+    # An interrupted load leaves no rows, but it has used up numbers.
+    with owner.transaction(force_rollback=True):
+        vehicle_in(owner, "planned")
     load(owner, 20_000)
     places = owner.execute("select distinct status, station from vehicle").fetchall()
     assert set(places) == {
@@ -895,11 +898,12 @@ def test_stopped_vehicles_are_counted_once_and_without_the_scrapped(
     open_defect(app, with_two_defects)
     open_defect(app, vehicle_in(app, "in_testing", "V-002"))
     resolved = open_defect(app, vehicle_in(app, "in_assembly", "V-003"))
-    app.execute("update defect set status = 'resolved' where id = %s", (resolved,))
+    resolve(app, resolved)
     scrapped = vehicle_in(app, "in_rework", "V-004")
     open_defect(app, scrapped)
     move(app, scrapped, "scrapped", 5)
     vehicle_in(app, "on_hold", "V-005")
+    open_defect(app, vehicle_in(app, "on_hold", "V-006"))
     queries = runpy.run_path("performance/measure.py")["QUERIES"]
     stopped = app.execute(queries["Stopped vehicles by station"]).fetchall()
-    assert stopped == [(1, 1), (5, 1)]
+    assert stopped == [(1, 1), (5, 2)]
