@@ -1,0 +1,347 @@
+"""Prove the API with a real PostgreSQL and the permissions of `app`."""
+
+import asyncio
+import json
+import logging
+import re
+from collections.abc import Iterator
+from contextlib import closing
+from pathlib import Path
+
+import pytest
+from conftest import ADMINISTRATOR, Connection, connect
+from fastapi import Request, Response
+from fastapi.testclient import TestClient
+from httpx2 import Response as Answer
+from psycopg.conninfo import make_conninfo
+
+import plant.database
+from plant import errors, logs
+from plant.api import MAX_BODY_BYTES, app
+
+NEW = {"number": "V-001", "model": "M1", "manual_version": "1.0"}
+ID = re.compile(r"[0-9a-f]{32}")
+
+
+@pytest.fixture
+def client(database: str, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient]:
+    # It acts as `app` without knowing its password.
+    address = make_conninfo(database, options="-c role=app")
+    monkeypatch.setenv("DATABASE_URL", address)
+    with TestClient(app) as client:
+        yield client
+
+
+@pytest.fixture
+def owner(database: str) -> Iterator[Connection]:
+    with closing(connect(database)) as connection:
+        yield connection
+
+
+def problem(answer: Answer, code: str) -> errors.Problem:
+    """Check the shape that every error shares, and return it."""
+    assert answer.headers["content-type"] == errors.MEDIA_TYPE
+    found = errors.Problem.model_validate(answer.json(), extra="forbid")
+    assert (found.code, found.status) == (code, answer.status_code)
+    assert found.status == errors.ERRORS[code].status
+    assert found.type == f"{errors.ADDRESS}#{code}"
+    assert found.request_id == answer.headers["x-request-id"]
+    assert ID.fullmatch(found.request_id)
+    return found
+
+
+def lines(caplog: pytest.LogCaptureFixture) -> list[dict[str, object]]:
+    formatter = logs.JsonFormatter()
+    ours = [each for each in caplog.records if each.name.startswith("plant.")]
+    return [json.loads(formatter.format(each)) for each in ours]
+
+
+def test_a_new_vehicle_is_planned_and_noted(
+    client: TestClient, owner: Connection
+) -> None:
+    answer = client.post("/api/vehicles", json=NEW)
+    assert answer.status_code == 201
+    vehicle = {"id": 1, **NEW, "status": "planned", "station": 0}
+    assert answer.json() == vehicle
+    assert client.get("/api/vehicles/1").json() == vehicle
+    noted = owner.execute("select vehicle_id, actor, action from audit_log").fetchall()
+    assert noted == [(1, "unidentified", "create")]
+
+
+def test_the_api_has_only_the_permissions_of_app(client: TestClient) -> None:
+    with app.state.pool.connection() as connection:
+        assert connection.execute("select current_user").fetchone() == ("app",)
+    assert client.get("/api/vehicles").status_code == 200
+
+
+def test_the_list_gives_the_newest_first_in_pages(client: TestClient) -> None:
+    assert client.get("/api/vehicles").json() == {"items": [], "next": None}
+    for number in range(1, 6):
+        client.post("/api/vehicles", json={**NEW, "number": f"V-{number}"})
+    pages = []
+    query = "limit=2"
+    while query:
+        page = client.get(f"/api/vehicles?{query}").json()
+        pages.append([vehicle["number"] for vehicle in page["items"]])
+        query = f"limit=2&before={page['next']}" if page["next"] else ""
+    assert pages == [["V-5", "V-4"], ["V-3", "V-2"], ["V-1"]]
+    # An exact page is also the last one.
+    assert client.get("/api/vehicles?limit=5").json()["next"] is None
+
+
+def test_a_page_has_50_vehicles_unless_told(
+    client: TestClient, owner: Connection
+) -> None:
+    owner.execute(
+        "insert into vehicle (number, model, manual_version)"
+        " select v::text, 'M1', '1.0' from generate_series(1, 51) v"
+    )
+    page = client.get("/api/vehicles").json()
+    assert (len(page["items"]), page["next"]) == (50, 2)
+
+
+def test_a_repeated_number_is_rejected_and_not_noted(
+    client: TestClient, owner: Connection
+) -> None:
+    client.post("/api/vehicles", json=NEW)
+    problem(client.post("/api/vehicles", json=NEW), "vehicle_number_key")
+    count = "select (select count(*) from vehicle), (select count(*) from audit_log)"
+    assert owner.execute(count).fetchone() == (1, 1)
+
+
+def test_an_unexpected_error_saves_nothing_and_shows_nothing_internal(
+    client: TestClient, owner: Connection, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.INFO)
+    owner.execute("revoke insert on audit_log from app")
+    owner.execute("revoke insert (vehicle_id, actor, action) on audit_log from app")
+    answer = client.post("/api/vehicles", json=NEW)
+    found = problem(answer, "internal_error")
+    assert "audit_log" not in answer.text
+    assert owner.execute("select count(*) from vehicle").fetchone() == (0,)
+    cause, request = lines(caplog)
+    assert "permission denied for table audit_log" in str(cause["cause"])
+    assert cause["request_id"] == request["request_id"] == found.request_id
+
+
+@pytest.mark.parametrize(
+    ("change", "field", "code"),
+    [
+        ({"number": None}, "number", "string_type"),
+        ({"number": 7}, "number", "string_type"),
+        ({"number": ""}, "number", "string_too_short"),
+        ({"model": "   "}, "model", "string_too_short"),
+        ({"manual_version": "1" * 101}, "manual_version", "string_too_long"),
+        ({"number": "secret\x00"}, "number", "string_pattern_mismatch"),
+        ({"number": "secret\nline"}, "number", "string_pattern_mismatch"),
+        ({"status": "released"}, "status", "extra_forbidden"),
+        ({"id": 9}, "id", "extra_forbidden"),
+    ],
+)
+def test_a_wrong_field_is_named(
+    client: TestClient, change: dict[str, object], field: str, code: str
+) -> None:
+    answer = client.post("/api/vehicles", json={**NEW, **change})
+    (wrong,) = problem(answer, "invalid_request").errors or []
+    assert (wrong.location, wrong.field, wrong.code) == ("body", field, code)
+    assert "secret" not in answer.text
+
+
+def test_every_wrong_field_is_listed(client: TestClient) -> None:
+    found = problem(client.post("/api/vehicles", json={}), "invalid_request")
+    assert [(each.field, each.code) for each in found.errors or []] == [
+        ("number", "missing"),
+        ("model", "missing"),
+        ("manual_version", "missing"),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("address", "location", "field"),
+    [
+        ("/api/vehicles?limit=0", "query", "limit"),
+        ("/api/vehicles?limit=101", "query", "limit"),
+        ("/api/vehicles?before=0", "query", "before"),
+        (f"/api/vehicles?before={2**63}", "query", "before"),
+        ("/api/vehicles/0", "path", "vehicle_id"),
+        (f"/api/vehicles/{2**63}", "path", "vehicle_id"),
+        ("/api/vehicles/one", "path", "vehicle_id"),
+    ],
+)
+def test_a_wrong_address_names_its_field(
+    client: TestClient, address: str, location: str, field: str
+) -> None:
+    (wrong,) = problem(client.get(address), "invalid_request").errors or []
+    assert (wrong.location, wrong.field) == (location, field)
+
+
+@pytest.mark.parametrize(
+    ("method", "address", "body", "code"),
+    [
+        ("GET", "/api/vehicles/1", b"", "vehicle_not_found"),
+        ("GET", "/api/nothing", b"", "not_found"),
+        ("DELETE", "/api/vehicles", b"", "method_not_allowed"),
+        ("POST", "/api/vehicles", b"{", "invalid_request"),
+        ("POST", "/api/vehicles", b"\xff", "malformed_request"),
+        ("POST", "/api/vehicles", b'{"number": "\\ud800"}', "invalid_request"),
+        ("POST", "/api/vehicles", b" " * (MAX_BODY_BYTES + 1), "request_too_large"),
+    ],
+)
+def test_other_errors_have_the_same_shape(
+    client: TestClient, method: str, address: str, body: bytes, code: str
+) -> None:
+    headers = {"Content-Type": "application/json"}
+    answer = client.request(method, address, content=body, headers=headers)
+    problem(answer, code)
+    assert ("allow" in answer.headers) == (code == "method_not_allowed")
+
+
+def test_a_request_too_large_is_stopped_also_if_it_hides_its_size(
+    client: TestClient, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.INFO)
+    pieces = (b" " * 1024 for _ in range(MAX_BODY_BYTES // 1024 + 1))
+    headers = {"Content-Type": "application/json"}
+    answer = client.post("/api/vehicles", content=pieces, headers=headers)
+    assert "content-length" not in answer.request.headers
+    problem(answer, "request_too_large")
+    (line,) = lines(caplog)
+    assert (line["status"], line["error"]) == (413, "request_too_large")
+
+
+def test_a_query_that_takes_too_long_is_stopped(
+    database: str, monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest
+) -> None:
+    monkeypatch.setattr(plant.database, "SECONDS_PER_QUERY", 1)
+    client = request.getfixturevalue("client")
+    with closing(connect(database)) as other, other.transaction():
+        other.execute("lock table vehicle")
+        answer = client.post("/api/vehicles", json=NEW)
+    problem(answer, "service_unavailable")
+    assert answer.headers["retry-after"] == "5"
+    assert client.post("/api/vehicles", json=NEW).status_code == 201
+
+
+def test_without_a_free_connection_it_does_not_wait_forever(
+    monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest
+) -> None:
+    monkeypatch.setattr(plant.database, "SECONDS_FOR_A_CONNECTION", 0.5)
+    client = request.getfixturevalue("client")
+    pool = app.state.pool
+    pool.wait()
+    taken = [pool.getconn(timeout=5) for _ in range(pool.max_size)]
+    problem(client.get("/api/vehicles"), "service_unavailable")
+    for connection in taken:
+        pool.putconn(connection)
+    assert client.get("/api/vehicles").status_code == 200
+
+
+def test_it_starts_without_the_database_and_says_so(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(plant.database, "SECONDS_FOR_A_CONNECTION", 0.5)
+    nowhere = make_conninfo(ADMINISTRATOR, host="localhost", port="1")
+    monkeypatch.setenv("DATABASE_URL", nowhere)
+    with TestClient(app) as client:
+        problem(client.get("/api/vehicles"), "service_unavailable")
+
+
+def test_a_connection_lost_while_idle_is_replaced(
+    client: TestClient, owner: Connection
+) -> None:
+    assert client.get("/api/vehicles").status_code == 200
+    owner.execute(
+        "select pg_terminate_backend(pid) from pg_stat_activity"
+        " where datname = current_database() and pid <> pg_backend_pid()"
+    )
+    assert client.get("/api/vehicles").status_code == 200
+
+
+def test_a_request_that_takes_too_long_is_answered(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def never_ends(_: Request) -> Response:
+        await asyncio.sleep(60)
+        raise AssertionError
+
+    monkeypatch.setattr(logs, "SECONDS_PER_REQUEST", 0.01)
+    request = Request(
+        {
+            "type": "http",
+            "method": "GET",
+            "path": "/",
+            "query_string": b"",
+            "headers": [],
+            "server": ("localhost", 80),
+            "scheme": "http",
+        }
+    )
+    answer = asyncio.run(logs.follow_request(request, never_ends))
+    assert answer.status_code == 503
+
+
+def test_each_request_leaves_one_line_without_what_it_carried(
+    client: TestClient, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.INFO)
+    first = client.post("/api/vehicles", json={**NEW, "number": "private-1"})
+    second = client.get("/api/vehicles/9?token=private-2")
+    created, missing = lines(caplog)
+    assert "private" not in f"{created}{missing}"
+    assert created["request_id"] == first.headers["x-request-id"]
+    assert missing["request_id"] == second.headers["x-request-id"]
+    assert created["request_id"] != missing["request_id"]
+    assert (created["method"], created["path"], created["status"]) == (
+        "POST",
+        "/api/vehicles",
+        201,
+    )
+    assert (created["error"], missing["error"]) == (None, "vehicle_not_found")
+    assert isinstance(created["milliseconds"], float)
+
+
+def test_a_broken_rule_without_its_error_is_a_mistake_of_ours(
+    client: TestClient, owner: Connection, caplog: pytest.LogCaptureFixture
+) -> None:
+    owner.execute("alter table vehicle add constraint short check (length(model) < 2)")
+    answer = client.post("/api/vehicles", json=NEW)
+    problem(answer, "internal_error")
+    assert "short" not in answer.text
+    assert "short" in str(lines(caplog)[0]["cause"])
+
+
+def test_the_document_of_errors_is_up_to_date() -> None:
+    assert Path(errors.DOCUMENT).read_text() == errors.describe()
+
+
+def test_every_rule_of_the_database_has_its_error(owner: Connection) -> None:
+    rules = owner.execute(
+        "select conname from pg_constraint where contype in ('c', 'u', 'x')"
+        " and connamespace = 'public'::regnamespace"
+        " union select (regexp_matches(prosrc, 'constraint = ''(\\w+)''', 'g'))[1]"
+        " from pg_proc where pronamespace = 'public'::regnamespace"
+    ).fetchall()
+    # The API checks the data before, or `app` has no permission to break them. If one
+    # is broken, it is a mistake of ours: `internal_error`.
+    ours = {
+        "defect_description_check",
+        "defect_status_check",
+        "defect_vehicle_fixed",
+        "step_station_check",
+        "vehicle_initial_state",
+    }
+    assert {name for (name,) in rules} - set(errors.ERRORS) == ours
+
+
+def test_the_contract_declares_only_our_errors() -> None:
+    contract = app.openapi()
+    for path in contract["paths"].values():
+        for operation in path.values():
+            failures = {
+                code: list(answer["content"])
+                for code, answer in operation["responses"].items()
+                if not code.startswith("2")
+            }
+            assert failures == {"default": [errors.MEDIA_TYPE]}
+    code = contract["components"]["schemas"]["Problem"]["properties"]["code"]
+    assert code["enum"] == list(errors.ERRORS)

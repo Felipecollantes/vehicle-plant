@@ -13,7 +13,7 @@ A migration that does not apply or does not go back; a table nobody agreed; a pe
   triggers or permissions. Once a migration is in `main`, add another instead of editing it:
   the databases that already applied it would never get the change.
 - Name the constraint in every `raise exception`, because the API uses that name as the
-  error type. Bad: `raise exception 'open defects'`
+  error `code`. Bad: `raise exception 'open defects'`
   Good: `... using errcode = 'check_violation', constraint = 'vehicle_open_defects'`
 - Write the schema of every table inside a function, because a temporary table with the same
   name is found first. Bad: `from defect` Good: `from public.defect`

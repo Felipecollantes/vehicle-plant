@@ -3,28 +3,21 @@
 Each test creates its own database, applies the migrations and deletes it.
 """
 
-import os
 import runpy
 import time
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from typing import LiteralString
-from uuid import uuid4
 
 import psycopg
 import pytest
 from alembic import command
 from alembic.config import Config
-from psycopg import errors, sql
-from psycopg.conninfo import make_conninfo
+from conftest import Connection, connect
+from psycopg import errors
 
-type Connection = psycopg.Connection[tuple[object, ...]]
 type Place = tuple[str, int]
-
-ADMINISTRATOR = os.environ.get(
-    "TEST_DATABASE_URL", "postgresql://postgres:postgres@localhost:5432/postgres"
-)
 
 LINE: list[Place] = [
     ("in_assembly", 1),
@@ -48,38 +41,11 @@ JOURNEYS: dict[str, list[Place]] = {
 }
 
 
-def connect(address: str) -> Connection:
-    return psycopg.connect(address, autocommit=True)
-
-
 def connect_as_app(address: str) -> Connection:
     """Act as `app` without knowing its password."""
     connection = connect(address)
     connection.execute("set session authorization app")
     return connection
-
-
-@pytest.fixture
-def empty_database(monkeypatch: pytest.MonkeyPatch) -> Iterator[str]:
-    name = f"test_plant_{uuid4().hex}"
-    address = make_conninfo(ADMINISTRATOR, dbname=name)
-    monkeypatch.setenv("MIGRATION_DATABASE_URL", address)
-    with closing(connect(ADMINISTRATOR)) as administrator:
-        administrator.execute(
-            sql.SQL("create database {}").format(sql.Identifier(name))
-        )
-        try:
-            yield address
-        finally:
-            administrator.execute(
-                sql.SQL("drop database {} with (force)").format(sql.Identifier(name))
-            )
-
-
-@pytest.fixture
-def database(empty_database: str) -> str:
-    command.upgrade(Config("alembic.ini"), "head")
-    return empty_database
 
 
 @pytest.fixture

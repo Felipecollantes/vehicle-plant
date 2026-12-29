@@ -1,5 +1,6 @@
 A vehicle assembly plant: vehicles move from station to station, and none advances with an open defect. For now it is a
-PostgreSQL database. `docs/domain.md` says which rules it already enforces and which are pending.
+PostgreSQL database and an API that creates and lists vehicles. `docs/domain.md` says which rules are already enforced
+and which are pending; `docs/errors.md`, every error that the API can answer with.
 
 Run every command from the root of the repository.
 
@@ -29,6 +30,28 @@ The migrations create the user `app` without a password. Give it one: the comman
 
 ```sh
 docker compose exec db psql -U postgres -c '\password app'
+```
+
+## Start the API
+
+Needs the database running and a file outside the repository, here `~/plant.env`, with the address of the database and
+the password you gave to `app`:
+
+```
+DATABASE_URL=postgresql://app:<password>@localhost:5432/postgres
+```
+
+```sh
+uv run --locked --env-file ~/plant.env uvicorn plant.api:app --no-access-log
+```
+
+Try it at http://localhost:8000/docs. Each request leaves a line of JSON with its `request_id`; `--no-access-log` avoids
+a second line that would include the query string.
+
+After changing the list of errors, write its document again:
+
+```sh
+uv run --locked python -m plant.errors
 ```
 
 ## Check
