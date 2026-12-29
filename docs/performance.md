@@ -65,27 +65,29 @@ The query of stopped vehicles must say the same as its index and as `docs/domain
 
 Measured on 2026-12-29 with the same million vehicles, one server process and the permissions of `app`. Nobody pauses
 between requests, so 100 at once are many more than 100 people looking at their screens. Each cell is the time that 95
-of every 100 requests do not exceed, in the worse of two runs.
+of every 100 requests do not exceed.
 
 | | 8 at once | 40 at once | 100 at once |
 |---|---|---|---|
-| First page of vehicles | 20 ms | 98 ms | 320 ms |
-| A page in the middle | 18 ms | 80 ms | 215 ms |
-| One vehicle | 16 ms | 68 ms | 213 ms |
-| Its steps | 16 ms | 275 ms | 163 ms |
-| Its defects | 15 ms | 71 ms | 175 ms |
-| Create a vehicle | 17 ms | 94 ms | 301 ms |
+| First page of vehicles | 16 ms | 64 ms | 173 ms |
+| A page in the middle | 13 ms | 62 ms | 196 ms |
+| One vehicle | 13 ms | 62 ms | 147 ms |
+| The steps of one in assembly | 14 ms | 62 ms | 162 ms |
+| Its defects | 15 ms | 70 ms | 175 ms |
+| Create a vehicle | 20 ms | 83 ms | 180 ms |
 
-No request failed, in some 80,000. The steps with 40 people took 60 ms in the other run: we do not know why.
+No request failed. The times vary with whatever else the computer does: in two earlier runs, the first page with 100 at
+once took 316 and 320 ms.
 
-The API answers between 475 and 904 requests per second. PostgreSQL finds the first page in 0.04 ms, so the time is not
-there: with more people, requests wait for their turn and for the only process of the API. The limit of the plan, 200 ms,
-is met with 8, and with 40 except in that one run, but not with 100. A second process would be the next step, when the load test of
-step 4b asks for it.
+**The limit.** The API answers between 626 and 894 requests per second, the same with 8 at once as with 100: with more
+people, each one waits longer. Its process used 1.2 cores all the time. A second process answered between 8 % and 24 %
+more with 40 and 100 at once, so it is not the only limit. We have not found the other: the script, the API and
+PostgreSQL shared the same computer.
 
 ## What this does not measure
 
-The network, the disk of a real server, and moves through the API. The invented log does not tell the rework
+The network, the disk of a real server, moves through the API, and the queries of the first table with more than eight
+people. The invented log does not tell the rework
 of a vehicle, and `step_completion` is empty: its index `step_completion_once` and the reading of the steps before each
 move are not measured yet. These indexes stop writes while they are created; in a plant already working they would be
 created with `concurrently`.

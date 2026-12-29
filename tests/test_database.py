@@ -15,6 +15,7 @@ import pytest
 from alembic import command
 from alembic.config import Config
 from conftest import Connection, connect
+from fastapi.testclient import TestClient
 from psycopg import errors
 
 type Place = tuple[str, int]
@@ -972,6 +973,17 @@ def test_app_marks_steps_and_writes_the_log(app: Connection, owner: Connection) 
 def test_app_is_denied(app: Connection, statement: LiteralString) -> None:
     with pytest.raises(errors.InsufficientPrivilege):
         app.execute(statement)
+
+
+def test_the_steps_are_timed_with_vehicles_that_have_them(
+    owner: Connection, client: TestClient
+) -> None:
+    runpy.run_path("performance/load.py")["load"](owner, 2_000)
+    query = runpy.run_path("performance/api.py")["WITH_STEPS"]
+    vehicles = owner.execute(query).fetchall()
+    assert vehicles
+    for (vehicle,) in vehicles:
+        assert client.get(f"/api/vehicles/{vehicle}/steps").json()
 
 
 def test_the_invented_plant_obeys_the_rules(owner: Connection) -> None:
