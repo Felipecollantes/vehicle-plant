@@ -39,6 +39,8 @@ def describe_contract() -> dict[str, Any]:
 app = FastAPI(
     title="Vehicle plant",
     lifespan=lifespan,
+    # Whoever generates a client gets `move_vehicle`, not the whole address.
+    generate_unique_id_function=lambda route: route.name,
     responses={"default": {"model": errors.Problem, "description": "An error"}},
 )
 app.openapi = describe_contract

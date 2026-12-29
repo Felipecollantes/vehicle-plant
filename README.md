@@ -57,6 +57,13 @@ After changing the list of errors, write its document again:
 uv run --locked python -m plant.errors
 ```
 
+`web/openapi.json` is the contract of the API, for whoever uses it. After changing a route, a model or the
+list of errors, write it again; with `--check` it only says whether it is out of date:
+
+```sh
+uv run --locked python -m plant.contract
+```
+
 ## Launch the simulator
 
 Needs the API running. It takes twenty vehicles through the whole plant as a person would, only through the API. Some have
