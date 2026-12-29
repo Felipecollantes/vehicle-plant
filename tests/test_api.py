@@ -1,5 +1,6 @@
 """Prove the API with a real PostgreSQL and the permissions of `app`."""
 
+import asyncio
 import json
 import logging
 import re
@@ -7,7 +8,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from pathlib import Path
-from threading import Barrier
+from threading import Barrier, Semaphore
 
 import pytest
 from conftest import ADMINISTRATOR, Connection, connect
@@ -16,10 +17,12 @@ from httpx2 import Response as Answer
 from psycopg import errors as database_errors
 from psycopg import sql
 from psycopg.conninfo import conninfo_to_dict, make_conninfo
+from starlette.types import Message
 
 import plant.database
 from plant import errors, logs
 from plant.api import MAX_BODY_BYTES, app
+from plant.database import REQUESTS_AT_ONCE
 
 NEW = {"number": "V-001", "model": "M1", "manual_version": "1.0"}
 ID = re.compile(r"[0-9a-f]{32}")
@@ -71,6 +74,48 @@ def test_a_hundred_requests_at_once_all_finish(client: TestClient) -> None:
 
     with ThreadPoolExecutor(100) as people:
         assert set(people.map(ask, range(100))) == {200}
+
+
+def test_slow_senders_do_not_take_the_turns(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(logs, "SECONDS_PER_REQUEST", 1)
+    arrived = Semaphore(0)
+
+    async def never_finish() -> Message:
+        arrived.release()
+        await asyncio.sleep(2)
+        return {"type": "http.disconnect"}
+
+    async def ignore(_: Message) -> None:
+        pass
+
+    scope = {
+        "type": "http",
+        "method": "POST",
+        "path": "/api/vehicles",
+        "query_string": b"",
+        "headers": [(b"content-type", b"application/json")],
+    }
+    assert client.portal is not None
+    for _ in range(REQUESTS_AT_ONCE):
+        client.portal.start_task_soon(app, dict(scope), never_finish, ignore)
+    assert all(arrived.acquire(timeout=5) for _ in range(REQUESTS_AT_ONCE))
+    assert client.get("/api/vehicles").status_code == 200
+
+
+def test_waiting_for_a_turn_has_a_limit(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(plant.database, "SECONDS_FOR_A_TURN", 0.3)
+    turns = asyncio.Semaphore(0)
+    monkeypatch.setattr(app.state, "turns", turns)
+    answer = client.get("/api/vehicles")
+    problem(answer, "service_unavailable")
+    assert "retry-after" in answer.headers
+    assert client.portal is not None
+    client.portal.call(turns.release)
+    assert client.get("/api/vehicles").status_code == 200
 
 
 def test_every_connection_notices_a_silent_cut(client: TestClient) -> None:

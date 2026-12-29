@@ -1,6 +1,7 @@
 """Lend each request a connection, inside one transaction."""
 
-from collections.abc import Iterator
+import asyncio
+from collections.abc import AsyncIterator, Iterator
 from typing import Annotated
 
 import psycopg
@@ -10,6 +11,10 @@ from psycopg_pool import ConnectionPool
 type Connection = psycopg.Connection[tuple[object, ...]]
 type Pool = ConnectionPool[Connection]
 
+# The rest wait for their turn. The server has 40 threads and the pool 10 connections: if
+# those waiting for a connection took every thread, those who have one could not finish.
+REQUESTS_AT_ONCE = 30
+SECONDS_FOR_A_TURN = 5
 SECONDS_FOR_A_CONNECTION = 2
 SECONDS_PER_QUERY = 5
 # Later than this it stops waiting longer each time, and every request tries again.
@@ -45,7 +50,22 @@ def create_pool(address: str) -> Pool:
     )
 
 
-def begin(request: Request) -> Iterator[Connection]:
+async def wait_for_turn(request: Request) -> AsyncIterator[None]:
+    """Wait without a thread, and after the body: a slow sender takes no turn."""
+    turns = request.app.state.turns
+    # `follow_request` answers when it expires. Its own limit would leave us in the queue.
+    async with asyncio.timeout(SECONDS_FOR_A_TURN):
+        await turns.acquire()
+    try:
+        yield
+    finally:
+        turns.release()
+
+
+Turn = Annotated[None, Depends(wait_for_turn, scope="function")]
+
+
+def begin(request: Request, _turn: Turn) -> Iterator[Connection]:
     with request.app.state.pool.connection() as connection, connection.transaction():
         yield connection
         if request.state.given_up:
