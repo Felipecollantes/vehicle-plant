@@ -705,41 +705,51 @@ def test_advance_with_an_old_view_of_the_data_is_rejected(
 # Permissions of `app`
 
 
-def test_app_has_exactly_the_agreed_permissions(owner: Connection) -> None:
-    granted = owner.execute(
-        "select table_name::text, privilege_type::text"
-        " from information_schema.table_privileges"
-        " where table_schema = 'public' and grantee in ('app', 'PUBLIC')"
-        " order by 1, 2"
-    ).fetchall()
-    assert granted == [
-        ("audit_log", "INSERT"),
-        ("audit_log", "SELECT"),
-        ("defect", "INSERT"),
-        ("defect", "SELECT"),
-        ("step", "SELECT"),
-        ("step_completion", "INSERT"),
-        ("step_completion", "SELECT"),
-        ("vehicle", "INSERT"),
-        ("vehicle", "SELECT"),
-    ]
-    by_column = owner.execute(
-        "select relname::text, attname::text, privilege_type::text"
-        " from pg_attribute join pg_class on pg_class.oid = attrelid,"
-        " aclexplode(attacl)"
+def permissions_of_app(
+    owner: Connection,
+) -> tuple[list[tuple[object, ...]], list[tuple[object, ...]]]:
+    """Return what `app` can do with whole tables, and with some columns only."""
+    by_table = owner.execute(
+        "select relname::text, privilege_type::text"
+        " from pg_class, aclexplode(relacl)"
         " where relnamespace = 'public'::regnamespace"
         " and grantee in (0, 'app'::regrole)"
         " order by 1, 2"
     ).fetchall()
-    assert by_column == [
-        ("defect", "component", "UPDATE"),
-        ("defect", "kind", "UPDATE"),
-        ("defect", "photo", "UPDATE"),
-        ("defect", "severity", "UPDATE"),
-        ("defect", "status", "UPDATE"),
-        ("vehicle", "station", "UPDATE"),
-        ("vehicle", "status", "UPDATE"),
+    by_column = owner.execute(
+        "select relname::text, privilege_type::text,"
+        " string_agg(attname, ', ' order by attname)"
+        " from pg_attribute join pg_class on pg_class.oid = attrelid,"
+        " aclexplode(attacl)"
+        " where relnamespace = 'public'::regnamespace"
+        " and grantee in (0, 'app'::regrole)"
+        " group by 1, 2 order by 1, 2"
+    ).fetchall()
+    return by_table, by_column
+
+
+def test_app_has_exactly_the_agreed_permissions(owner: Connection) -> None:
+    by_table, by_column = permissions_of_app(owner)
+    assert by_table == [
+        ("audit_log", "SELECT"),
+        ("defect", "INSERT"),
+        ("defect", "SELECT"),
+        ("step", "SELECT"),
+        ("step_completion", "SELECT"),
+        ("vehicle", "INSERT"),
+        ("vehicle", "SELECT"),
     ]
+    assert by_column == [
+        ("audit_log", "INSERT", "action, actor, vehicle_id"),
+        ("defect", "UPDATE", "component, kind, photo, severity, status"),
+        ("step_completion", "INSERT", "completed_by, step_id, vehicle_id"),
+        ("vehicle", "UPDATE", "station, status"),
+    ]
+
+
+def test_downgrade_of_the_permissions_leaves_app_without_any(owner: Connection) -> None:
+    command.downgrade(Config("alembic.ini"), "0002")
+    assert permissions_of_app(owner) == ([], [])
 
 
 def test_app_owns_nothing_and_has_no_special_powers(owner: Connection) -> None:
@@ -793,6 +803,14 @@ def test_app_marks_steps_and_writes_the_log(app: Connection, owner: Connection) 
         "truncate vehicle cascade",
         "delete from defect",
         "truncate defect",
+        (
+            "insert into audit_log (vehicle_id, actor, action, happened_at)"
+            " values (1, 'operator-1', 'advance', '2020-01-01')"
+        ),
+        (
+            "insert into step_completion (vehicle_id, step_id, completed_by, completed_at)"
+            " values (1, 1, 'operator-1', '2020-01-01')"
+        ),
         "update audit_log set actor = 'nobody'",
         "delete from audit_log",
         "truncate audit_log",

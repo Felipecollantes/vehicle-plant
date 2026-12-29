@@ -20,7 +20,10 @@ grant select, insert on vehicle, defect to app;
 -- by column: what identifies a vehicle and the original words of a defect do not change
 grant update (status, station) on vehicle to app;
 grant update (component, kind, severity, photo, status) on defect to app;
-grant select, insert on audit_log, step_completion to app;
+grant select on audit_log, step_completion to app;
+-- without the date: the database sets it, so nobody can write in the past
+grant insert (vehicle_id, actor, action) on audit_log to app;
+grant insert (vehicle_id, step_id, completed_by) on step_completion to app;
 grant select on step to app;
 """)
 

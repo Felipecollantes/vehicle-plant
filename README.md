@@ -42,7 +42,7 @@ uv run --locked scripts/check.py
 
 ## Launch the builder
 
-Needs the `claude` command with a session started, and a file with the task (here, `task.md`).
+Needs the database running, the `claude` command with a session started, and a file with the task (here, `task.md`).
 It edits the current folder. It stops at about 2 USD; change it with `BUDGET_USD`.
 
 ```sh

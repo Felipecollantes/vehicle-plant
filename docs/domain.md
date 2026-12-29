@@ -43,5 +43,5 @@ The user `app` owns nothing and creates nothing: `test_app_owns_nothing_and_has_
 |---|---|
 | `vehicle` | select, insert; update only `status` and `station` |
 | `defect` | select, insert; update everything except `vehicle_id` and `description`, the original words |
-| `audit_log`, `step_completion` | select, insert |
+| `audit_log`, `step_completion` | select, insert; the database sets the date |
 | `step` | select |
