@@ -11,7 +11,7 @@ from plant.errors import PlantError
 from plant.vehicles import Id, PageIn, note, read_vehicle
 
 # The words of the person: line breaks, also those of Windows, but no other control
-# character, and something that can be seen. Emojis join with invisible ones.
+# character, and not only blanks. A few rare characters that look blank do pass.
 Words = Annotated[
     str,
     StringConstraints(

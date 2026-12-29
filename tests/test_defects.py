@@ -57,7 +57,7 @@ def test_a_defect_does_not_stop_another_vehicle(client: TestClient) -> None:
 
 def test_the_words_of_the_person_are_kept(client: TestClient) -> None:
     vehicle = new_vehicle(client)
-    words = "Ruido raro\r\ndelante\nal frenar 👨\u200d🔧"
+    words = "Strange noise\r\nin front\nwhen braking 👨\u200d🔧"
     answer = client.post(f"{vehicle}/defects", json={"description": f"  {words}\n"})
     assert answer.json() == {
         "id": 1,
@@ -149,6 +149,17 @@ def test_a_resolved_defect_is_not_opened_again(client: TestClient) -> None:
         ("post", "/api/defects/{defect_id}/resolution"),
     }
     assert client.post(f"{defect}/resolution").json()["status"] == "resolved"
+
+
+def test_the_same_words_open_another_defect(client: TestClient) -> None:
+    vehicle = new_vehicle(client)
+    client.post(f"{open_defect(client, vehicle)}/resolution")
+    open_defect(client, vehicle)
+    defects = client.get(f"{vehicle}/defects").json()["items"]
+    assert [(each["id"], each["status"]) for each in defects] == [
+        (2, "open"),
+        (1, "resolved"),
+    ]
 
 
 @pytest.mark.parametrize(
