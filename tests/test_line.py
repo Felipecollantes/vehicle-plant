@@ -4,8 +4,10 @@ import runpy
 from concurrent.futures import ThreadPoolExecutor
 from threading import Event
 
+import pytest
 from conftest import Connection
 from fastapi.testclient import TestClient
+from psycopg.conninfo import make_conninfo
 from test_database import move, open_defect, plant_defect, resolve, vehicle_in
 
 from plant.api import app
@@ -186,3 +188,23 @@ def test_the_contract_has_the_closed_list_of_statuses() -> None:
 def test_the_measurement_times_the_statement_of_the_api() -> None:
     queries = runpy.run_path("performance/measure.py")["QUERIES"]
     assert queries["Summary of the line"] is SUMMARY
+
+
+def test_the_api_does_not_compile_its_queries_even_if_the_server_would(
+    database: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    address = make_conninfo(database, options="-c role=app -c jit=on")
+    monkeypatch.setenv("DATABASE_URL", address)
+    with TestClient(app), app.state.pool.connection() as connection:
+        found = connection.execute("select current_user, current_setting('jit')")
+        assert found.fetchall() == [("app", "off")]
+
+
+def test_the_measurement_does_not_compile_its_queries_either(
+    database: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    address = make_conninfo(database, options="-c jit=on")
+    monkeypatch.setenv("PERFORMANCE_DATABASE_URL", address)
+    with runpy.run_path("performance/measure.py")["connect"]() as connection:
+        found = connection.execute("select current_setting('jit')")
+        assert found.fetchall() == [("off",)]

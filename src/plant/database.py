@@ -30,7 +30,13 @@ SILENT_CUT = {
 }
 
 
-def limit_time(connection: Connection) -> None:
+def turn_off_jit(connection: Connection) -> None:
+    # Every query of the API is short: compiling one (JIT) never pays off.
+    connection.execute("set jit = off")
+
+
+def prepare(connection: Connection) -> None:
+    turn_off_jit(connection)
     connection.execute(
         "select set_config('statement_timeout', %s, false)", (f"{SECONDS_PER_QUERY}s",)
     )
@@ -44,7 +50,7 @@ def create_pool(address: str) -> Pool:
         timeout=SECONDS_FOR_A_CONNECTION,
         reconnect_timeout=SECONDS_RECONNECTING,
         kwargs={"autocommit": True, **SILENT_CUT},
-        configure=limit_time,
+        configure=prepare,
         # A connection that died while waiting is replaced before lending it.
         check=ConnectionPool.check_connection,
         open=False,

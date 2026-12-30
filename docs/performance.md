@@ -67,40 +67,58 @@ the three change.
 - **No `defect_open`.** With the other three, the stopped vehicles took 121 ms with eight people at once.
 - **Counting also those ready for sale, which rule 3 leaves without open defects.** 135 ms with eight people. With
   `random_page_cost = 1.1`, 49 ms: too close to the limit.
+- **An index of the open defects that also has their `id`** (`defect (vehicle_id) include (id)`), so that the summary
+  finds the oldest without reading the table. In a trial with JIT on, for eight people and as the middle of five rounds, the summary went from 22.2 to
+  18.8 ms just loaded, from 26.4 to 20.7 after cleaning and from 56.9 to 53.8 in the bloated state; without JIT, from
+  30.9 to 28.9 there. The gain is small, it did not keep the bloated state under the limit by itself, and it needs a
+  migration and 408 kB instead of 296. Its cost when writing was not measured.
+- **Writing the summary in other ways:** grouping the defects before joining them, or not sharing one list of vehicles
+  between its two parts. Same answer, and not faster.
 - **Splitting `audit_log` in parts.** The PostgreSQL guide suggests it when a table exceeds the memory of the server.
   This one does not, and the history already takes 2 ms. To be reviewed if old events have to be deleted.
 
 ## The summary of the line
 
-`GET /api/line` reads every unfinished vehicle and every open defect. Measured on 2026-12-30 with `performance/load.py`
-and `performance/measure.py`, which times the statement of the API, on a million vehicles (10,491 unfinished, 2,691
-stopped; 2,358 MB). **It did not always stay under the limit.**
+`GET /api/line` reads every unfinished vehicle and every open defect. Measured on 2026-12-30 with a million vehicles
+(10,491 unfinished, 2,691 stopped), on a server that is not the one of the tables above and not at the same moment, so
+do not compare the numbers with those: PostgreSQL 18.7, `shared_buffers` 128 MB, `work_mem` 4 MB, 10 processors shared
+with other work, load between 2 and 5.
 
-The server was not the one of the tables above, and not at the same moment, so do not compare these numbers with those.
-It was PostgreSQL 18.7 with `shared_buffers` 128 MB, `work_mem` 4 MB, `effective_cache_size` 4 GB,
-`random_page_cost` 4 and `jit` on. Its memory limit was not checked. The computer was shared with other work: its load
-was between 4.2 and 9.3, with 10 processors.
+**The API does not compile its queries** (`jit = off`, in `src/plant/database.py`; `performance/measure.py` uses the
+same setting). PostgreSQL compiles a query when it expects it to be expensive, and the summary crossed that line when
+the tables had many dead rows: compiling took 13 to 16 ms of a query that is over in about 20.
 
-Each cell has the lowest and the highest of three runs of the time that 95 of every 100 runs do not exceed:
+The time that 95 of every 100 runs do not exceed, as the middle of five rounds, and the slowest round in parentheses:
+
+| State of the data | 1 | 8 | 1, with JIT | 8, with JIT |
+|---|---|---|---|---|
+| Just loaded | 13.6 ms (21.6) | 24.5 ms (28.3) | no JIT in its plan | no JIT in its plan |
+| Mixed | 15.4 ms (15.4) | 30.3 ms (34.8) | 30.4 ms (36.6) | 58.7 ms (78.7) |
+| Bloated, the worst | 15.9 ms (18.2) | 30.3 ms (36.5) | 28.6 ms (34.0) | 61.2 ms (85.7) |
+
+Both of the last two have PostgreSQL's cleaning (autovacuum) switched off:
+
+- **Mixed:** about 213,000 dead rows in `vehicle`, left by timing "Advance a vehicle", which undoes each run; then 5,000
+  defects opened and 5,000 resolved, which leaves more than twice as many stopped vehicles.
+- **Bloated:** after that, `vehicle` rewritten without dead rows, and then 201,096 changes of vehicles undone.
+  `vehicle_unfinished` grows to 6 MB. With the default settings, autovacuum starts at about this many dead rows.
+
+The plans use `vehicle_unfinished` and `defect_open`, and read no whole table.
+
+The other queries, on the data just loaded, in the same run and also without JIT:
 
 | | 1 | 8 |
 |---|---|---|
-| Summary of the line | 12.5 to 26.4 ms | 25.2 to 52.1 ms |
-| Stopped vehicles by station | 2.0 to 3.0 ms | 4.8 to 5.8 ms |
-| First page of vehicles | 2.0 to 6.2 ms | 6.1 to 10.9 ms |
-| First page of stopped vehicles | 2.8 to 5.2 ms | 6.9 to 11.4 ms |
-| History of a vehicle | 3.3 to 12.8 ms | 6.8 to 13.7 ms |
-| Defects of a vehicle | 0.6 to 2.0 ms | 2.4 to 5.4 ms |
-| Advance a vehicle | 0.5 to 1.4 ms | 2.0 to 2.1 ms |
+| Stopped vehicles by station | 1.5 ms | 3.5 ms |
+| First page of vehicles | 1.6 ms | 4.5 ms |
+| First page of stopped vehicles | 1.8 ms | 4.6 ms |
+| History of a vehicle | 1.3 ms | 2.3 ms |
+| Defects of a vehicle | 0.4 ms | 1.9 ms |
+| Advance a vehicle | 0.4 ms | 1.8 ms |
 
-Two earlier runs of the same day, with the same statement and data loaded again, were slower for the summary: 56.2 and
-28.2 ms for one person, and 59.7 and 69.3 ms for eight. The load of the computer was not recorded then. Why the runs
-differ so much is not known.
-
-The plan uses `vehicle_unfinished` and `defect_open`, and reads no whole table. Most of the time goes in reading the
-12,596 open defects from their table, because `defect_open` does not have the `id` that says which is the oldest.
-No index was added. Two other ways of writing the statement gave the same answer and were not faster: grouping the
-defects before joining them, and not sharing one list of vehicles between the two parts.
+**Not explained.** Earlier the same day, on data just loaded and with JIT on, some runs of the summary took 56.2 ms for
+one person and 52.1, 59.7 and 69.3 ms for eight. Their plans had no JIT, so switching it off does not explain them, and
+they may happen again.
 
 ## The API
 

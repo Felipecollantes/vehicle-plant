@@ -8,7 +8,9 @@ from statistics import quantiles
 
 import psycopg
 from psycopg import sql
+from psycopg.rows import TupleRow
 
+from plant.database import turn_off_jit
 from plant.line import SUMMARY
 from plant.vehicles import LAST_ID, PAGE_OF_ALL, PAGE_OF_STOPPED, STOPPED
 
@@ -60,10 +62,17 @@ def choose(vehicle: int) -> dict[str, int]:
     return {"vehicle": vehicle, "before": LAST_ID, "limit": 51}
 
 
+def connect() -> psycopg.Connection[TupleRow]:
+    """Connect with the settings of the API that change how long a query takes."""
+    connection = psycopg.connect(ADDRESS, autocommit=True)
+    turn_off_jit(connection)
+    return connection
+
+
 def time_one_person(person: int, query: Query, vehicles: list[int]) -> list[float]:
     """Return the milliseconds of each run, jumping all over the table."""
     times: list[float] = []
-    with closing(psycopg.connect(ADDRESS, autocommit=True)) as connection:
+    with closing(connect()) as connection:
         end = time.perf_counter() + SECONDS
         while len(times) < MINIMUM_RUNS or time.perf_counter() < end:
             run = len(times) * max(PEOPLE) + person
@@ -88,7 +97,7 @@ def time_people(people: int, query: Query, vehicles: list[int]) -> str:
 
 
 def main() -> None:
-    with closing(psycopg.connect(ADDRESS, autocommit=True)) as connection:
+    with closing(connect()) as connection:
         ready = [row[0] for row in connection.execute(READY_TO_ADVANCE)]
         every = [row[0] for row in connection.execute(ALL)]
         if not ready:
