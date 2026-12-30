@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, type Locator, type Page, test } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
+import { expect, test } from "./plant";
 
 const WIDTHS = [320, 390, 768, 1280];
 const SCREENS = [
@@ -105,17 +106,8 @@ test("without permission to keep data, the web works and changes the language", 
 test("a screen that breaks says so, and the others go on working", async ({
   page,
 }) => {
-  // The text of the vehicles is replaced by a failure while painting.
-  await page.route("**/assets/*.js", async (route) => {
-    const answer = await route.fetch();
-    const script = await answer.text();
-    const broken = script.replace(
-      /(vehicles\.title.{1,150}?)\w+\([`"]soon[`"]\)/,
-      "$1missing.text",
-    );
-    expect(broken).not.toBe(script);
-    await route.fulfill({ response: answer, body: broken });
-  });
+  // An answer without the list of its contract makes the screen fail while painting.
+  await page.route("**/api/vehicles*", (route) => route.fulfill({ json: {} }));
   await page.goto("/vehicles");
   const heading = page.getByRole("heading", { level: 1 });
   await expect(heading).toHaveText("Esta pantalla ha fallado");

@@ -3,7 +3,7 @@
 The rules of the plant are in [domain.md](domain.md). This page shows the parts of the system, and which ones exist.
 
 **Today the database exists, and the first part of the API: create vehicles, mark their
-steps, move them and keep their defects. The simulator uses it, and the web has its header and its screens, still without data.** Everything with a dashed border is planned. The agent that will investigate problems,
+steps, move them and keep their defects. The simulator uses it, and so does the web to list the vehicles; its monitor has no data yet.** Everything with a dashed border is planned. The agent that will investigate problems,
 with its own user `worker`, is not drawn yet: rule 7 of [domain.md](domain.md) already limits it.
 
 ```mermaid
@@ -14,7 +14,7 @@ config:
     wrappingWidth: 320
 ---
 flowchart TB
-    people["<b>People of the plant</b><br/>[Person]<br/>Mark steps, report defects<br/>and release vehicles"]
+    people["<b>People of the plant</b><br/>[Person]<br/>See the vehicles.<br/>Planned: mark steps, report<br/>defects and release"]
     simulator["<b>Simulator</b><br/>[Test tool: Python]<br/>Takes vehicles through the line,<br/>as a person would"]
 
     subgraph plant["The product [Software system]"]
@@ -28,15 +28,15 @@ flowchart TB
         planned["Planned"]
     end
 
-    people -. "Use, in a browser [HTTP]" .-> web
-    web -. "Sends requests to [JSON over HTTP]" .-> api
+    people -- "Use, in a browser [HTTP]" --> web
+    web -- "Sends requests to [JSON over HTTP]" --> api
     simulator -- "Sends requests to [JSON over HTTP]" --> api
     api -- "Reads and writes as the user app [SQL, psycopg]" --> database
 
     classDef today fill:#1f6f43,stroke:#0f3d24,color:#ffffff
     classDef later fill:#ffffff,stroke:#555555,color:#222222,stroke-dasharray:6 4
-    class database,api,simulator,web,exists today
-    class people,planned later
+    class people,database,api,simulator,web,exists today
+    class planned later
 ```
 
 It follows the container diagram of the [C4 model](https://c4model.com/diagrams/container), where a container is an
@@ -45,7 +45,7 @@ application or a data store, not a Docker container.
 - **Database.** It has the tables, the main rules, the permissions of the user `app` and the indexes. Alembic applies its
   migrations. The tests act as `app`, the user of the API.
 - **API.** The only way in for the web and the simulator. It still has to add the rules that `domain.md` assigns to it.
-- **Web.** Python serves its files, so there is no second server. It will talk only to the API, never to the database.
+- **Web.** Python serves its files, so there is no second server. It talks only to the API, never to the database.
 - **Simulator.** It uses the API without shortcuts, to prove that whole journeys work.
 
 ## Decisions

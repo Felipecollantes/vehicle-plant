@@ -102,6 +102,11 @@
   --color-action-soft: var(--color-primary-50);
   --color-on-action: #ffffff;
   --color-focus: var(--color-primary-600);
+
+  --color-stopped: var(--color-danger-700);
+  --color-old: var(--color-warning-900);
+  --color-old-soft: var(--color-warning-50);
+  --color-old-line: var(--color-warning-500);
 }
 
 @layer base {
