@@ -198,7 +198,9 @@ def lost(
 
 
 def show_change(before: str, now: str) -> str:
-    if "\0" in now[1:]:  # an image, not a rule with one broken character
+    # An image, and not a rule with one broken character.
+    before, now = ("not text" if "\0" in text[1:] else text for text in (before, now))
+    if before == now:
         return "+not text\n"
     # Not splitlines: it drops characters that end a line for Python and nobody sees.
     lines = list(unified_diff(before.split("\n"), now.split("\n"), n=0, lineterm=""))
@@ -227,7 +229,8 @@ def find_rules(before: Texts, now: Texts, kinds: Kinds) -> str:
         if browser[name] and not rules:
             rules = show_change(before[name], now[name])
         if detail := rules + checks[name] + exceptions[name]:
-            report += f"{name}\n{detail}"
+            safe_name = name.replace("\n", "\\n")
+            report += f"=== {safe_name}\n{detail}"
     return show(report)
 
 
@@ -246,13 +249,15 @@ def is_visible(character: str) -> bool:
 def write_notice(rules: str) -> str:
     """Tell the person, in the pull request, what their approval accepts."""
     if not rules:
-        return "This pull request changes no rule and removes no proof."
-    # Longer than any other, so that the change cannot close it and go on outside.
-    fence = "`" * (max([2, *map(len, re.findall("`+", rules))]) + 1)
+        return (
+            "No change found in the rules, the packages or what the tests check.\n"
+            "A test can also lose its value in ways that this does not see."
+        )
     rest = "\n**It goes on: read the rest in the log of `check`.**\n"
     return (
         "**Your approval accepts these changes in the rules, the tests or the packages.**\n"
-        f"\n{fence}diff\n{rules[:MAX_NOTICE]}\n{fence}\n"
+        # No line of the rules starts with this mark, so they cannot close the block.
+        f"\n```diff\n{rules[:MAX_NOTICE]}\n```\n"
         f"{rest if len(rules) > MAX_NOTICE else ''}"
     )
 
