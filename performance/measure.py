@@ -9,6 +9,7 @@ from statistics import quantiles
 import psycopg
 from psycopg import sql
 
+from plant.line import SUMMARY
 from plant.vehicles import LAST_ID, PAGE_OF_ALL, PAGE_OF_STOPPED, STOPPED
 
 ADDRESS = os.environ.get(
@@ -25,7 +26,9 @@ QUERIES: dict[str, Query] = {
 select station, count(*) from vehicle where {stopped}
 group by station order by station
 """).format(stopped=STOPPED),
-    # The two of the API. Everybody asks for the first page, and it has the most work:
+    # The one of the monitor of the line.
+    "Summary of the line": SUMMARY,
+    # The two of the list of the API. Everybody asks for the first page, and it has the most work:
     # the newest vehicles are the ones in production.
     "First page of vehicles": PAGE_OF_ALL,
     "First page of stopped vehicles": PAGE_OF_STOPPED,

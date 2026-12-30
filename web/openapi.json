@@ -483,6 +483,38 @@
           }
         }
       }
+    },
+    "/api/line": {
+      "get": {
+        "tags": [
+          "line"
+        ],
+        "summary": "Read Line",
+        "description": "Return the vehicles that are not finished, by place, and the first stopped.",
+        "operationId": "read_line",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LineOut"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -668,6 +700,31 @@
         "title": "FieldError",
         "description": "One wrong field: `code` is stable, `detail` is only for developers."
       },
+      "LineOut": {
+        "properties": {
+          "places": {
+            "items": {
+              "$ref": "#/components/schemas/PlaceOut"
+            },
+            "type": "array",
+            "title": "Places"
+          },
+          "first_stopped": {
+            "items": {
+              "$ref": "#/components/schemas/StoppedOut"
+            },
+            "type": "array",
+            "title": "First Stopped"
+          }
+        },
+        "type": "object",
+        "required": [
+          "places",
+          "first_stopped"
+        ],
+        "title": "LineOut",
+        "description": "`first_stopped` has at most 10, the one with the oldest open defect first."
+      },
       "MoveIn": {
         "properties": {
           "status": {
@@ -694,6 +751,43 @@
         ],
         "title": "MoveIn",
         "description": "Where the vehicle must be afterwards, not `next`: pressing twice has one effect.\n\nA repetition that arrives after somebody else has moved it is a new move. Step 1f\nwill tell them apart, with a key for each operation."
+      },
+      "PlaceOut": {
+        "properties": {
+          "status": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "planned"
+              },
+              {
+                "$ref": "#/components/schemas/Destination"
+              }
+            ],
+            "title": "Status"
+          },
+          "station": {
+            "type": "integer",
+            "title": "Station"
+          },
+          "vehicles": {
+            "type": "integer",
+            "title": "Vehicles"
+          },
+          "stopped": {
+            "type": "integer",
+            "title": "Stopped"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "station",
+          "vehicles",
+          "stopped"
+        ],
+        "title": "PlaceOut",
+        "description": "The vehicles with one status at one station."
       },
       "Problem": {
         "properties": {
@@ -820,6 +914,47 @@
         ],
         "title": "StepOut",
         "description": "A step of the current station. The last two are empty until it is marked."
+      },
+      "StoppedOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "number": {
+            "type": "string",
+            "title": "Number"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "planned"
+              },
+              {
+                "$ref": "#/components/schemas/Destination"
+              }
+            ],
+            "title": "Status"
+          },
+          "station": {
+            "type": "integer",
+            "title": "Station"
+          },
+          "open_defects": {
+            "type": "integer",
+            "title": "Open Defects"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "number",
+          "status",
+          "station",
+          "open_defects"
+        ],
+        "title": "StoppedOut"
       },
       "VehicleIn": {
         "properties": {

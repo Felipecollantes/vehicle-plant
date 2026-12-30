@@ -3,7 +3,7 @@
 The rules of the plant are in [domain.md](domain.md). This page shows the parts of the system, and which ones exist.
 
 **Today the database exists, and the first part of the API: create vehicles, mark their
-steps, move them and keep their defects. The simulator uses it, and so does the web to list the vehicles; its monitor has no data yet.** Everything with a dashed border is planned. The agent that will investigate problems,
+steps, move them, keep their defects and summarise the line. The simulator uses it, and so does the web to list the vehicles; the screen of the monitor is not built yet.** Everything with a dashed border is planned. The agent that will investigate problems,
 with its own user `worker`, is not drawn yet: rule 7 of [domain.md](domain.md) already limits it.
 
 ```mermaid

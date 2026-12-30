@@ -70,6 +70,38 @@ the three change.
 - **Splitting `audit_log` in parts.** The PostgreSQL guide suggests it when a table exceeds the memory of the server.
   This one does not, and the history already takes 2 ms. To be reviewed if old events have to be deleted.
 
+## The summary of the line
+
+`GET /api/line` reads every unfinished vehicle and every open defect. Measured on 2026-12-30 with `performance/load.py`
+and `performance/measure.py`, which times the statement of the API, on a million vehicles (10,491 unfinished, 2,691
+stopped; 2,358 MB). **It did not always stay under the limit.**
+
+The server was not the one of the tables above, and not at the same moment, so do not compare these numbers with those.
+It was PostgreSQL 18.7 with `shared_buffers` 128 MB, `work_mem` 4 MB, `effective_cache_size` 4 GB,
+`random_page_cost` 4 and `jit` on. Its memory limit was not checked. The computer was shared with other work: its load
+was between 4.2 and 9.3, with 10 processors.
+
+Each cell has the lowest and the highest of three runs of the time that 95 of every 100 runs do not exceed:
+
+| | 1 | 8 |
+|---|---|---|
+| Summary of the line | 12.5 to 26.4 ms | 25.2 to 52.1 ms |
+| Stopped vehicles by station | 2.0 to 3.0 ms | 4.8 to 5.8 ms |
+| First page of vehicles | 2.0 to 6.2 ms | 6.1 to 10.9 ms |
+| First page of stopped vehicles | 2.8 to 5.2 ms | 6.9 to 11.4 ms |
+| History of a vehicle | 3.3 to 12.8 ms | 6.8 to 13.7 ms |
+| Defects of a vehicle | 0.6 to 2.0 ms | 2.4 to 5.4 ms |
+| Advance a vehicle | 0.5 to 1.4 ms | 2.0 to 2.1 ms |
+
+Two earlier runs of the same day, with the same statement and data loaded again, were slower for the summary: 56.2 and
+28.2 ms for one person, and 59.7 and 69.3 ms for eight. The load of the computer was not recorded then. Why the runs
+differ so much is not known.
+
+The plan uses `vehicle_unfinished` and `defect_open`, and reads no whole table. Most of the time goes in reading the
+12,596 open defects from their table, because `defect_open` does not have the `id` that says which is the oldest.
+No index was added. Two other ways of writing the statement gave the same answer and were not faster: grouping the
+defects before joining them, and not sharing one list of vehicles between the two parts.
+
 ## The API
 
 Measured on 2026-12-29 with the same million vehicles, one server process and the permissions of `app`. Nobody pauses
