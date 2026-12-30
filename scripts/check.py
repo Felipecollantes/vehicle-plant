@@ -1,6 +1,7 @@
 """The single gate: your computer and GitHub run it, whoever wrote the change.
 
-Run it from the folder you want to check.
+Run it from the folder you want to check. With --rules it runs nothing of that folder:
+it only writes what the person accepts when they approve.
 """
 
 import ast
@@ -10,11 +11,11 @@ import os
 import re
 import subprocess
 import sys
+import unicodedata
 from collections import Counter
 from collections.abc import Callable
 from difflib import unified_diff
 from fnmatch import fnmatch
-from hashlib import sha256
 from pathlib import Path
 
 BASE_REF = os.environ.get("BASE_REF", "main")
@@ -39,11 +40,11 @@ MAX_JAVASCRIPT = 150_000  # compressed bytes that the first screen loads
 # Files that judge the work, state its rules, instruct an agent or run by themselves.
 PROTECTED = """
     scripts/* *AGENTS.md *CLAUDE.md rules/* prompts/* docs/domain.md
-    .githooks/* *.gitignore *.gitmodules *.ignore *.claude/* *.codex/* *.mcp.json *.vscode/* orca.yaml
+    .github/* .githooks/* *.gitignore *.gitmodules *.ignore *.claude/* *.codex/* *.mcp.json *.vscode/* orca.yaml
     *pyproject.toml *conftest.py *pytest.* *tox.ini *setup.cfg *ruff.toml *ty.toml *uv.toml
     *package.json *.npmrc *playwright.config.* *biome.json* *tsconfig*.json *-snapshots/*
 """
-# In a project file, a new version needs no permission; a new name does.
+# In a project file, a new version is not a new rule; a new name is.
 EXACT_VERSION = re.compile(r'(?<===)[\w.]+(?=")|(?<=": ")\d+\.\d+\.\d[\w.+-]*(?=")')
 TEST_FILE = re.compile(r"(.*/)?test_\w+\.py")
 # Comments and calls that switch off a rule or a test.
@@ -64,6 +65,9 @@ SECRETS = re.compile(
 
 # What Git keeps of a file besides its text.
 KINDS = {"100644": "file", "100755": "program", "120000": "link"}
+# They count as printable and nobody sees them.
+EMPTY = "\u115f\u1160\u2800\u3164\uffa0"
+MAX_NOTICE = 60_000  # characters: GitHub accepts a few more in a comment
 
 type Texts = dict[str, str]
 type Kinds = dict[str, tuple[str, str]]
@@ -161,8 +165,8 @@ def find_expectations(name: str, text: str) -> list[str]:
         return []
     try:
         nodes = ast.walk(ast.parse(text))
-    except SyntaxError:
-        return []
+    except SyntaxError:  # every line counts, so that nothing goes away unseen
+        return [line for line in text.split("\n") if line.strip()]
     return [each for node in nodes for each in expectations_in(node)]
 
 
@@ -194,8 +198,6 @@ def lost(
 
 
 def show_change(before: str, now: str) -> str:
-    if "\0" in now[1:]:  # an image, not a rule with one broken character
-        return "+not text\n"
     # Not splitlines: it drops characters that end a line for Python and nobody sees.
     lines = list(unified_diff(before.split("\n"), now.split("\n"), n=0, lineterm=""))
     return "".join(f"{line}\n" for line in lines[2:] if not line.startswith("@@"))
@@ -209,26 +211,59 @@ def changed_rules(name: str, before: str, now: str, kinds: tuple[str, str]) -> s
     if name.endswith(("pyproject.toml", "package.json")):
         before, now = (EXACT_VERSION.sub("", text) for text in (before, now))
     kind = f"({kinds[0]} -> {kinds[1]})\n" if kinds[0] != kinds[1] else ""
+    # Its bytes say if it is an image: a name can hide a text or a link.
+    is_image = all(text[:5] in ("", "\0\x89PNG") for text in (before, now))
+    if before != now and name.endswith(".png") and is_image:
+        return f"{kind}(another image)\n"
     return kind + (show_change(before, now) if before != now else "")
 
 
-def ask_permission(before: Texts, now: Texts, kinds: Kinds) -> str:
-    """Show what only the person can accept, and the code that accepts exactly that."""
+def find_rules(before: Texts, now: Texts, kinds: Kinds) -> str:
+    """Return what the person accepts when they approve: rules, and less proof."""
     checks = lost(before, now, find_expectations, "-")
     exceptions = lost(now, before, find_switched_off, "+")
     browser = lost(before, now, find_browser_tests, "-")
-    report, exact = "", []
+    report = ""
     for name in before:
         rules = changed_rules(name, before[name], now[name], kinds[name])
         if browser[name] and not rules:
             rules = show_change(before[name], now[name])
         if detail := rules + checks[name] + exceptions[name]:
-            report += f"{name}\n{detail}"
-            exact.append((name, before[name], now[name], kinds[name]))
-    code = f"ok-{sha256(repr(exact).encode()).hexdigest()[:12]}"
-    if not report or os.environ.get("ALLOWED") == code:
-        return ""
-    return f"{report}If the person accepts all this: ALLOWED: {code}"
+            safe_name = name.replace("\n", "\\n")
+            report += f"=== {safe_name}\n{detail}"
+    return show(report)
+
+
+def show(text: str) -> str:
+    """Write what nobody would see: invisible characters, and spaces that push text away."""
+    text = "".join(
+        each if is_visible(each) or each == "\n" else ascii(each)[1:-1] for each in text
+    )
+    return re.sub(" {30,}", lambda spaces: f" [{len(spaces[0])} spaces] ", text)
+
+
+def is_visible(character: str) -> bool:
+    is_mark = unicodedata.category(character).startswith("M")
+    return character.isprintable() and not is_mark and character not in EMPTY
+
+
+def write_notice(rules: str) -> str:
+    """Tell the person, in the pull request, what their approval accepts."""
+    if not rules:
+        return (
+            "No change found in the rules, in the list of packages or in what the tests check.\n"
+            "Not seen here: new versions, and other ways of making a test worth less."
+        )
+    rest = ""
+    if len(rules) > MAX_NOTICE:
+        rest = "\n**It does not fit: read it whole in the log of the original.**\n"
+        names = re.findall(r"(?m)^=== .+\n", rules)
+        rules = f"{len(names)} files:\n{''.join(names)}\n{rules}"[:MAX_NOTICE]
+    return (
+        "**Your approval accepts these changes in the rules, the tests or the packages.**\n"
+        # No line of the rules starts with this mark, so they cannot close the block.
+        f"\n```diff\n{rules}\n```\n{rest}"
+    )
 
 
 def check_web() -> str:
@@ -264,10 +299,15 @@ def main() -> None:
         sys.exit("Git does not answer: did you run git init?")
     files = [name for name in listing.split("\0") if Path(name).is_file()]
 
-    failures = {
-        "secrets": find_secrets(files),
-        "permission": ask_permission(*read_changes(files)),
-    }
+    rules = find_rules(*read_changes(files))
+    if sys.argv[1:] == ["--rules"]:
+        print(write_notice(rules))
+        print(rules, file=sys.stderr)  # the log has it whole, whatever its length
+        return
+    if rules:
+        print(f"NOTICE for the person who approves\n{rules}")
+
+    failures = {"secrets": find_secrets(files)}
     failures |= {name: first_failure(commands) for name, commands in COMMANDS.items()}
     failures["web"] = check_web()
     for name, detail in failures.items():

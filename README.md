@@ -170,8 +170,8 @@ Commit first. It uses the check of `main`, and not the one of the branch:
 scripts/as-github
 ```
 
-If it rejects only `permission`, the pull request can be opened: the owner sees what changes in the rules and accepts it
-with `factory accept NUMBER`. That command, and the box where the agents work, belong to a private tool of the owner.
+If it prints a `NOTICE`, the pull request changes a rule, a test or a package. That is not an error, but the owner accepts
+it when they approve: `rules.yml` says it in the pull request, and a new commit takes the approval away.
 
 ## Launch the builder
 

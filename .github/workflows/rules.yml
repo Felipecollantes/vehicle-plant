@@ -1,0 +1,65 @@
+# .github/workflows/rules.yml
+# Say in the pull request what the approval of the owner accepts.
+# GitHub takes this file and `check.py` from main, and nothing of the branch runs here.
+# The comment is new each time: one that says "edited" was changed by someone else.
+# Another workflow could write as this one, so the token of the agent must not have `workflow`.
+name: rules
+on:
+  pull_request_target:
+    branches: [main]
+permissions: {}
+concurrency:
+  group: rules-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  rules:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      COMMENTS: repos/${{ github.repository }}/issues/${{ github.event.pull_request.number }}/comments
+    steps:
+      # First of all: if something fails later, an old notice must not stay.
+      - name: Take away the notice of the last commit
+        run: |
+          mine='.[] | select(.user.login == "github-actions[bot]") | .url'
+          old=$(gh api --paginate "$COMMENTS" --jq "$mine")
+          for comment in $old; do gh api -X DELETE "$comment"; done
+      - name: Main, with its check
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: guard
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: 0.12.7 # the same as on your computer
+      - name: What the approval accepts
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          git -C guard fetch -q origin "$HEAD"
+          git -C guard worktree add -q --detach ../proposal "$HEAD"
+          # Where the branch started: what main did later is not a change of the branch.
+          BASE_REF=$(git -C guard merge-base "$BASE" "$HEAD")
+          export BASE_REF
+          # The Python of the project: an older one cannot read all its tests.
+          uv python install -q 3.14
+          python=$(uv python find --no-project 3.14)
+          cd proposal
+          # A text of the branch must not give orders to GitHub from the log.
+          end=$(openssl rand -hex 16)
+          echo "::stop-commands::$end"
+          # -I: Python takes no module from the branch.
+          "$python" -I ../guard/scripts/check.py --rules > ../notice.md
+          echo "::$end::"
+          printf '\nCommit %s. [Original](%s). ' "$HEAD" "$RUN" >> ../notice.md
+          echo 'This comment is never edited: if it says "edited", read the original.' >> ../notice.md
+          cat ../notice.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Say it in the pull request
+        run: gh api "$COMMENTS" -F body=@notice.md --silent

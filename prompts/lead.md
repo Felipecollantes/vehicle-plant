@@ -36,14 +36,15 @@ Start one worker for each piece, with `prompts/build.md` and the task:
 
 1. The worker runs `scripts/as-github`, pushes and opens the pull request, with the task as its
    description. Watch it with `orca-ide automations watch-pr`. Never look again and again.
-2. If only `permission` fails, tell the person what changes in the rules and why, in plain words, and
-   give them the command: `factory accept NUMBER`. You never write that code.
+2. If `check` prints a `NOTICE`, the pull request changes a rule, a test or a package. Read every line of
+   it and judge if it is needed. What is not, goes back to the worker.
 3. Read the report of the reviewer. Send the real defects to the same worker. If the fix touches code
    or tests, or there is risk, review again: `AGENT=claude scripts/review NUMBER`, with
    `MODEL=claude-opus-5-6 BUDGET_USD=5` if there is risk. Stop when only details are left.
 4. Three failed fixes for the same cause: stop, think of another way and tell the person.
 5. When it is green and reviewed, one message: the link, what it does, what to look at and, if there is
-   a screen, its pictures.
+   a screen, its pictures. If there is a `NOTICE`, also each change in it and why, in plain words and
+   without leaving any out: their approval accepts them. Do not ask them to approve before this message.
 
 ## The notes
 
