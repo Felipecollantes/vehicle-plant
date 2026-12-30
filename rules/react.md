@@ -10,7 +10,8 @@ another; a function over 80 lines; `key={index}`; a direct `fetch(`; `any` and `
 `Date.now()` while rendering; a test without `expect`, with a forced click or a fixed wait; a first screen over 150 KB;
 a package from an unofficial address; an ignore that is not needed;
 a contract that was not regenerated; a text written between two tags instead of in `texts/`;
-a promise without `await`; an empty `catch`; `console`; files that import each other in a circle; a ternary inside
+a class of Tailwind that does not exist or skips the names of `ui/theme.css`; a text missing in one language;
+a screen that imports from another; a promise without `await`; an empty `catch`; `console`; files that import each other in a circle; a ternary inside
 another; a parameter assigned again; `export default`; unused code; another format (Biome does the work of ESLint and Prettier).
 
 ## Rules
@@ -18,6 +19,10 @@ another; a parameter assigned again; `export default`; unused code; another form
   Bad: `useEffect(() => setFull(a + b), [a, b])` Good: `const full = a + b`
 - `useEffect` only connects something outside React (a chart, a map) and cleans it up.
   Disable the rule on that line with a reason; only the person can accept it.
+- Colours have two floors in `ui/theme.css`: the palette (`primary-700`) and what it is for (`action`).
+  Screens only use the second. Red, amber and green are only for states.
+- `className` is always a plain text. Write first for the smallest screen and widen with `sm:`.
+- A piece goes up to `ui/` when two screens use it and it knows nothing about vehicles.
 - Server data lives in React Query. Never copy it into `useState`. `api` does not throw:
   in a `queryFn`, throw its `error`, or a failure looks like empty data.
 - A text for people is never in an attribute or a string of a component, like `aria-label="Close"`:

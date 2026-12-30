@@ -1,16 +1,18 @@
+import { RouterProvider } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { es } from "./texts/es";
+import { router } from "./router";
+import { startLanguages } from "./texts/languages";
+import "./ui/theme.css";
 
 const root = document.getElementById("root");
 if (!root) {
   throw new Error("index.html has no element with the id root");
 }
 
+await startLanguages();
 createRoot(root).render(
   <StrictMode>
-    <main>
-      <h1>{es.title}</h1>
-    </main>
+    <RouterProvider router={router} />
   </StrictMode>,
 );

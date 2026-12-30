@@ -56,7 +56,13 @@
                 ],
                 "message": "Read rules/react.md first"
               }
-            }
+            },
+            "patterns": [
+              {
+                "group": ["**/../vehicles/**", "**/../monitor/**"],
+                "message": "A screen does not know the others, and ui/ knows none. Share it through ui/"
+              }
+            ]
           }
         },
         "noJsxLiterals": "error",
@@ -87,5 +93,10 @@
         }
       }
     }
-  ]
+  ],
+  "css": {
+    "parser": {
+      "tailwindDirectives": true
+    }
+  }
 }

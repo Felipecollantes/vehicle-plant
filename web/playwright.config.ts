@@ -20,7 +20,7 @@ export default defineConfig({
   webServer: {
     command: `uv run --locked uvicorn plant.api:app --no-access-log --port ${PORT}`,
     cwd: "..",
-    // This page does not ask for data yet, so nobody connects to this address.
+    // No screen asks for data yet, so it does not matter that nobody answers here.
     env: { DATABASE_URL: "postgresql://nobody@localhost:1/none" },
     url: `http://localhost:${PORT}`,
     reuseExistingServer: false,

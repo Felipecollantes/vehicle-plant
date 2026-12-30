@@ -48,6 +48,18 @@ def lines(caplog: pytest.LogCaptureFixture) -> list[dict[str, object]]:
     return [json.loads(formatter.format(each)) for each in ours]
 
 
+def test_the_api_works_without_having_built_the_web(
+    database: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("DATABASE_URL", database)
+    module = Path("src/plant/api.py").resolve()
+    monkeypatch.chdir(tmp_path)
+    alone = runpy.run_path(str(module))["app"]
+    with TestClient(alone) as client:
+        assert client.get("/api/vehicles").json()["items"] == []
+        problem(client.get("/", headers={"Accept": "text/html"}), "not_found")
+
+
 def test_only_a_long_answer_travels_compressed(client: TestClient) -> None:
     for number in range(10):
         client.post("/api/vehicles", json=NEW | {"number": f"V-{number}"})
