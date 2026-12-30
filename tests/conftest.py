@@ -1,8 +1,8 @@
 """A new database for each test, deleted at the end, and the API that uses it."""
 
 import os
-from collections.abc import Iterator
-from contextlib import closing
+from collections.abc import Generator, Iterator
+from contextlib import closing, contextmanager
 from uuid import uuid4
 
 import psycopg
@@ -26,21 +26,37 @@ def connect(address: str) -> Connection:
     return psycopg.connect(address, autocommit=True)
 
 
-@pytest.fixture
-def empty_database(monkeypatch: pytest.MonkeyPatch) -> Iterator[str]:
+@contextmanager
+def new_database() -> Generator[str]:
+    """Create a database, make it the one of the migrations and delete it at the end."""
     name = f"test_plant_{uuid4().hex}"
     address = make_conninfo(ADMINISTRATOR, dbname=name)
-    monkeypatch.setenv("MIGRATION_DATABASE_URL", address)
     with closing(connect(ADMINISTRATOR)) as administrator:
         administrator.execute(
             sql.SQL("create database {}").format(sql.Identifier(name))
         )
         try:
-            yield address
+            with pytest.MonkeyPatch.context() as environment:
+                environment.setenv("MIGRATION_DATABASE_URL", address)
+                yield address
         finally:
             administrator.execute(
                 sql.SQL("drop database {} with (force)").format(sql.Identifier(name))
             )
+
+
+@pytest.fixture(scope="session")
+def shared_user() -> None:
+    """Create the user that all the databases share: two workers at once would fail."""
+    with closing(connect(ADMINISTRATOR)) as administrator, new_database():
+        administrator.execute("select pg_advisory_lock(1)")
+        command.upgrade(Config("alembic.ini"), "head")
+
+
+@pytest.fixture
+def empty_database(shared_user: None) -> Iterator[str]:
+    with new_database() as address:
+        yield address
 
 
 @pytest.fixture
