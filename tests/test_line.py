@@ -7,6 +7,7 @@ from threading import Event
 import pytest
 from conftest import Connection
 from fastapi.testclient import TestClient
+from psycopg import sql
 from psycopg.conninfo import make_conninfo
 from test_database import move, open_defect, plant_defect, resolve, vehicle_in
 
@@ -103,34 +104,35 @@ def test_the_oldest_open_defect_goes_first_and_a_resolved_one_does_not_count(
     third = vehicle_in(owner, "in_testing", "V-003")
     # The oldest defect of all, but resolved.
     resolve(owner, open_defect(owner, first))
-    open_defect(owner, third)
     open_defect(owner, second)
+    open_defect(owner, third)
     open_defect(owner, first)
     # A newer one does not move a vehicle back.
-    open_defect(owner, third)
-    assert numbers_of_first_stopped(client) == ["V-003", "V-002", "V-001"]
+    open_defect(owner, second)
+    assert numbers_of_first_stopped(client) == ["V-002", "V-003", "V-001"]
 
 
 def test_only_the_first_10_stopped_vehicles_are_listed(
     client: TestClient, owner: Connection
 ) -> None:
-    # The newer the vehicle, the older its defect: neither id nor number give the order.
-    vehicles = [
-        vehicle_in(owner, "in_testing", f"V-{number:02}") for number in range(1, 13)
-    ]
-    for vehicle in reversed(vehicles):
-        open_defect(owner, vehicle)
+    vehicles = {
+        number: vehicle_in(owner, "in_testing", f"V-{number:02}")
+        for number in range(1, 13)
+    }
+    # An order that follows neither the id nor the number. The last two stay out.
+    for number in (7, 2, 11, 5, 12, 1, 8, 3, 10, 6, 9, 4):
+        open_defect(owner, vehicles[number])
     assert numbers_of_first_stopped(client) == [
-        "V-12",
-        "V-11",
-        "V-10",
-        "V-09",
-        "V-08",
         "V-07",
-        "V-06",
+        "V-02",
+        "V-11",
         "V-05",
-        "V-04",
+        "V-12",
+        "V-01",
+        "V-08",
         "V-03",
+        "V-10",
+        "V-06",
     ]
     assert client.get("/api/line").json()["places"] == [place("in_testing", 5, 12, 12)]
 
@@ -199,6 +201,8 @@ def test_the_measurement_does_not_compile_its_queries_either(
 ) -> None:
     address = make_conninfo(database, options="-c jit=on")
     monkeypatch.setenv("PERFORMANCE_DATABASE_URL", address)
-    with runpy.run_path("performance/measure.py")["connect"]() as connection:
-        found = connection.execute("select current_setting('jit')")
-        assert found.fetchall() == [("off",)]
+    time_one_person = runpy.run_path("performance/measure.py")["time_one_person"]
+    # No seconds of waiting: only the fewest runs it does.
+    monkeypatch.setitem(time_one_person.__globals__, "SECONDS", 0)
+    fails_with_jit = sql.SQL("select 1 / (current_setting('jit') = 'off')::int")
+    assert len(time_one_person(0, fails_with_jit, [1])) == 20
