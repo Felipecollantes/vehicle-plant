@@ -8,7 +8,4 @@ git merge-base --is-ancestor origin/main HEAD || { echo "First: git merge origin
 guard=$(mktemp -d)
 trap 'rm -rf "$guard"' EXIT
 git show origin/main:scripts/check.py > "$guard/check.py"
-# The code that the person already accepted, if there is one.
-ALLOWED=$(sed -n 's/^ *ALLOWED: *\(ok-[0-9a-f]*\).*/\1/p' .github/workflows/check.yml)
-export ALLOWED
 BASE_REF=origin/main uv run --project . --locked "$guard/check.py"
