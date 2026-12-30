@@ -52,8 +52,12 @@ jobs:
           uv python install -q 3.14
           python=$(uv python find --no-project 3.14)
           cd proposal
+          # A text of the branch must not give orders to GitHub from the log.
+          end=$(openssl rand -hex 16)
+          echo "::stop-commands::$end"
           # -I: Python takes no module from the branch.
           "$python" -I ../guard/scripts/check.py --rules > ../notice.md
+          echo "::$end::"
           printf '\nCommit %s. [Original](%s). ' "$HEAD" "$RUN" >> ../notice.md
           echo 'This comment is never edited: if it says "edited", read the original.' >> ../notice.md
           cat ../notice.md >> "$GITHUB_STEP_SUMMARY"

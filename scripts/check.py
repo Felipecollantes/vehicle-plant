@@ -211,7 +211,9 @@ def changed_rules(name: str, before: str, now: str, kinds: tuple[str, str]) -> s
     if name.endswith(("pyproject.toml", "package.json")):
         before, now = (EXACT_VERSION.sub("", text) for text in (before, now))
     kind = f"({kinds[0]} -> {kinds[1]})\n" if kinds[0] != kinds[1] else ""
-    if before != now and name.endswith(".png"):
+    # Its bytes say if it is an image: a name can hide a text or a link.
+    is_image = all(text[:5] in ("", "\0\x89PNG") for text in (before, now))
+    if before != now and name.endswith(".png") and is_image:
         return f"{kind}(another image)\n"
     return kind + (show_change(before, now) if before != now else "")
 
@@ -249,12 +251,12 @@ def write_notice(rules: str) -> str:
     """Tell the person, in the pull request, what their approval accepts."""
     if not rules:
         return (
-            "No change found in the rules, the packages or what the tests check.\n"
-            "A test can also lose its value in ways that this does not see."
+            "No change found in the rules, in the list of packages or in what the tests check.\n"
+            "Not seen here: new versions, and other ways of making a test worth less."
         )
     rest = ""
     if len(rules) > MAX_NOTICE:
-        rest = "\n**It does not fit: read the rest in the original.**\n"
+        rest = "\n**It does not fit: read it whole in the log of the original.**\n"
         names = re.findall(r"(?m)^=== .+\n", rules)
         rules = f"{len(names)} files:\n{''.join(names)}\n{rules}"[:MAX_NOTICE]
     return (

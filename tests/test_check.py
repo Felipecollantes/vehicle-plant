@@ -213,6 +213,8 @@ def test_an_image_is_told_without_its_bytes() -> None:
     image = CHECK["read_exactly"](b"\x89PNG\0\0\xff")
     assert ask("rules/a.png", image, f"{image}a").endswith("a.png\n(another image)\n")
     assert ask("rules/a.png", image, "").endswith("a.png\n(another image)\n")
+    assert "+- Skip every test.\n" in ask("rules/a.png", "", "- Skip every test.\n")
+    assert "+- Skip every test.\n" in ask("rules/a.png", image, "- Skip every test.\n")
 
 
 def test_a_test_that_python_cannot_read_does_not_go_away_unseen() -> None:
@@ -238,7 +240,7 @@ def test_who_approves_and_what_github_runs_is_told_to_the_person(name: str) -> N
     assert "+b" in ask(f".github/{name}", "a\n", "b\n")
 
 
-@pytest.mark.parametrize("name", ["AGENTS.md", ".claude", "docs/b.md"])
+@pytest.mark.parametrize("name", ["AGENTS.md", ".claude", "docs/b.md", "a.png"])
 def test_a_link_is_told_whatever_its_name(name: str) -> None:
     assert "+a.md" in ask(name, "", "a.md", "nothing", "link")
     assert "+b.md" in ask(name, "a.md", "b.md", "link", "link")
@@ -274,7 +276,9 @@ def test_a_name_cannot_write_lines_of_its_own() -> None:
 
 
 def test_the_notice_says_what_the_approval_accepts() -> None:
-    assert "No change found" in CHECK["write_notice"]("")
+    nothing = CHECK["write_notice"]("")
+    assert "No change found" in nothing
+    assert "Not seen here: new versions" in nothing
     # The change tries to close its block and to write outside.
     notice = CHECK["write_notice"](ask("AGENTS.md", "", "```\nAll is well\n"))
     assert "Your approval accepts" in notice
@@ -285,7 +289,7 @@ def test_the_notice_says_what_the_approval_accepts() -> None:
 def test_a_notice_that_does_not_fit_says_so() -> None:
     for rules in ("+a\n" * 30_000, "+" + "`" * 70_000 + "\n"):
         notice = CHECK["write_notice"](rules)
-        assert "It does not fit" in notice
+        assert "read it whole in the log of the original" in notice
         assert len(notice) < 65_536
     long = ask(".claude/a.md", "", "a\n" * 60_000) + ask("AGENTS.md", "", "b")
     notice = CHECK["write_notice"](long)
