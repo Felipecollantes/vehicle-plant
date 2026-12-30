@@ -8,6 +8,7 @@ import { MonitorScreen } from "./monitor/MonitorScreen";
 import { Broken } from "./ui/Broken";
 import { Layout } from "./ui/Layout";
 import { NotFound } from "./ui/NotFound";
+import { readSearch } from "./vehicles/search";
 import { VehiclesScreen } from "./vehicles/VehiclesScreen";
 
 const root = createRootRoute({ component: Layout });
@@ -24,6 +25,7 @@ const routes = [
   createRoute({
     getParentRoute,
     path: "/vehicles",
+    validateSearch: readSearch,
     component: VehiclesScreen,
   }),
   createRoute({ getParentRoute, path: "/monitor", component: MonitorScreen }),
@@ -41,9 +43,11 @@ declare module "@tanstack/react-router" {
   }
 }
 
-// Without a reload nobody announces the new screen: the focus goes to its heading.
+// Without a reload nobody announces the new screen: the focus goes to its heading. Also when
+// what had the focus went away with the change, like the link to the next page.
 router.subscribe("onRendered", ({ fromLocation, pathChanged }) => {
-  if (fromLocation && pathChanged) {
+  const isFocusLost = document.activeElement === document.body;
+  if (fromLocation && (pathChanged || isFocusLost)) {
     document.querySelector("h1")?.focus();
   }
 });
