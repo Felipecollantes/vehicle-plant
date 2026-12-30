@@ -34,6 +34,9 @@ jobs:
           ref: ${{ github.event.pull_request.base.sha }}
           path: guard
           fetch-depth: 0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: 0.12.7 # the same as on your computer
       - name: What the approval accepts
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
@@ -45,9 +48,12 @@ jobs:
           # Where the branch started: what main did later is not a change of the branch.
           BASE_REF=$(git -C guard merge-base "$BASE" "$HEAD")
           export BASE_REF
+          # The Python of the project: an older one cannot read all its tests.
+          uv python install -q 3.14
+          python=$(uv python find --no-project 3.14)
           cd proposal
           # -I: Python takes no module from the branch.
-          python3 -I ../guard/scripts/check.py --rules > ../notice.md
+          "$python" -I ../guard/scripts/check.py --rules > ../notice.md
           printf '\nCommit %s. [Original](%s). ' "$HEAD" "$RUN" >> ../notice.md
           echo 'This comment is never edited: if it says "edited", read the original.' >> ../notice.md
           cat ../notice.md >> "$GITHUB_STEP_SUMMARY"

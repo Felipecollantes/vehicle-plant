@@ -165,8 +165,8 @@ def find_expectations(name: str, text: str) -> list[str]:
         return []
     try:
         nodes = ast.walk(ast.parse(text))
-    except SyntaxError:
-        return []
+    except SyntaxError:  # every line counts, so that nothing goes away unseen
+        return [line for line in text.split("\n") if line.strip()]
     return [each for node in nodes for each in expectations_in(node)]
 
 
@@ -198,10 +198,6 @@ def lost(
 
 
 def show_change(before: str, now: str) -> str:
-    # An image, and not a rule with one broken character.
-    before, now = ("not text" if "\0" in text[1:] else text for text in (before, now))
-    if before == now:
-        return "+not text\n"
     # Not splitlines: it drops characters that end a line for Python and nobody sees.
     lines = list(unified_diff(before.split("\n"), now.split("\n"), n=0, lineterm=""))
     return "".join(f"{line}\n" for line in lines[2:] if not line.startswith("@@"))
@@ -215,6 +211,8 @@ def changed_rules(name: str, before: str, now: str, kinds: tuple[str, str]) -> s
     if name.endswith(("pyproject.toml", "package.json")):
         before, now = (EXACT_VERSION.sub("", text) for text in (before, now))
     kind = f"({kinds[0]} -> {kinds[1]})\n" if kinds[0] != kinds[1] else ""
+    if before != now and name.endswith(".png"):
+        return f"{kind}(another image)\n"
     return kind + (show_change(before, now) if before != now else "")
 
 
@@ -235,10 +233,11 @@ def find_rules(before: Texts, now: Texts, kinds: Kinds) -> str:
 
 
 def show(text: str) -> str:
-    """Write every invisible character with its code: one could hide what comes before."""
-    return "".join(
+    """Write what nobody would see: invisible characters, and spaces that push text away."""
+    text = "".join(
         each if is_visible(each) or each == "\n" else ascii(each)[1:-1] for each in text
     )
+    return re.sub(" {30,}", lambda spaces: f" [{len(spaces[0])} spaces] ", text)
 
 
 def is_visible(character: str) -> bool:
@@ -253,12 +252,15 @@ def write_notice(rules: str) -> str:
             "No change found in the rules, the packages or what the tests check.\n"
             "A test can also lose its value in ways that this does not see."
         )
-    rest = "\n**It goes on: read the rest in the log of `check`.**\n"
+    rest = ""
+    if len(rules) > MAX_NOTICE:
+        rest = "\n**It does not fit: read the rest in the original.**\n"
+        names = re.findall(r"(?m)^=== .+\n", rules)
+        rules = f"{len(names)} files:\n{''.join(names)}\n{rules}"[:MAX_NOTICE]
     return (
         "**Your approval accepts these changes in the rules, the tests or the packages.**\n"
         # No line of the rules starts with this mark, so they cannot close the block.
-        f"\n```diff\n{rules[:MAX_NOTICE]}\n```\n"
-        f"{rest if len(rules) > MAX_NOTICE else ''}"
+        f"\n```diff\n{rules}\n```\n{rest}"
     )
 
 
@@ -298,6 +300,7 @@ def main() -> None:
     rules = find_rules(*read_changes(files))
     if sys.argv[1:] == ["--rules"]:
         print(write_notice(rules))
+        print(rules, file=sys.stderr)  # the log has it whole, whatever its length
         return
     if rules:
         print(f"NOTICE for the person who approves\n{rules}")
