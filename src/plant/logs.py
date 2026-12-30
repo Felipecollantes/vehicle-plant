@@ -68,6 +68,7 @@ class AnswerAfterACut:
 
         async def hear() -> Message:
             nonlocal left
+            scope["state"]["asked"] = True
             message = await receive()
             left = left or message["type"] == "http.disconnect"
             return message
@@ -93,6 +94,7 @@ async def follow_request(
     request.state.request_id = uuid4().hex
     request.state.error = None
     request.state.given_up = False
+    request.state.asked = False
     try:
         async with asyncio.timeout(SECONDS_PER_REQUEST):
             response = await call_next(request)
@@ -115,7 +117,9 @@ async def follow_request(
         response = errors.answer(request, "internal_error")
     response.headers["X-Request-ID"] = request.state.request_id
     # A status that nobody is there to receive would not be true.
-    left = await request.is_disconnected()
+    # With `Expect`, asking would invite a body nobody read: then a cut stays unknown.
+    unasked = "expect" in request.headers and not request.state.asked
+    left = not unasked and await request.is_disconnected()
     # Without the query or the body: they could carry personal data.
     fields = {
         "request_id": request.state.request_id,

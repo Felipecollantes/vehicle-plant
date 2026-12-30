@@ -4,12 +4,16 @@ import asyncio
 import json
 import logging
 import runpy
+import socket
 import time
+from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from pathlib import Path
+from threading import Thread
 
 import pytest
+import uvicorn
 from conftest import Connection, connect
 from fastapi.testclient import TestClient
 from starlette.responses import FileResponse
@@ -68,6 +72,53 @@ def leave(client: TestClient, method: str, path: str, *sent: Message) -> None:
     assert client.portal is not None
     send: Send = ignore
     client.portal.call(app, request(method, path), browser_that_leaves(*sent), send)
+
+
+@pytest.fixture
+def server() -> Iterator[tuple[str, int]]:
+    """Run a real server: the test client never asks for the permission to send."""
+    config = uvicorn.Config(app, lifespan="off", log_config=None)
+    running = uvicorn.Server(config)
+    # Already listening: who connects before the server is ready just waits.
+    with socket.create_server(("127.0.0.1", 0)) as listening:
+        thread = Thread(target=running.run, args=([listening],))
+        thread.start()
+        try:
+            yield listening.getsockname()
+        finally:
+            running.should_exit = True
+            thread.join()
+
+
+@pytest.mark.parametrize(
+    ("method", "path", "answer"),
+    [
+        ("POST", "/api/vehicles", b"HTTP/1.1 413 "),
+        ("POST", "/api/nothing", b"HTTP/1.1 404 "),
+        ("DELETE", "/api/vehicles", b"HTTP/1.1 405 "),
+    ],
+)
+def test_a_rejected_body_is_not_asked_for(
+    server: tuple[str, int], method: str, path: str, answer: bytes
+) -> None:
+    headers = (
+        f"{method} {path} HTTP/1.1\r\nHost: plant\r\nContent-Type: application/json\r\n"
+        "Content-Length: 2000000\r\nExpect: 100-continue\r\n\r\n"
+    )
+    with socket.create_connection(server, timeout=5) as browser:
+        browser.sendall(headers.encode())
+        with browser.makefile("rb") as received:
+            assert received.readline().startswith(answer)
+
+
+def test_a_cut_is_known_after_the_permission_to_send_was_given(
+    client: TestClient, caplog: pytest.LogCaptureFixture
+) -> None:
+    scope = request("POST", "/api/vehicles")
+    scope["headers"].append((b"expect", b"100-continue"))
+    assert client.portal is not None
+    client.portal.call(app, scope, browser_that_leaves(BODY), ignore)
+    assert request_line(caplog)["status"] is None
 
 
 def lines(caplog: pytest.LogCaptureFixture) -> list[dict[str, object]]:
