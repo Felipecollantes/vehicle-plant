@@ -74,6 +74,16 @@ async function expectToFit(page: Page) {
       () => document.documentElement.scrollWidth,
     );
     expect(contentWidth).toBe(width);
+    // The frame of the table hides what does not fit, so the page would not grow.
+    const cutCells = await page
+      .getByRole("main")
+      .locator("th:visible, td:visible")
+      .evaluateAll((cells) =>
+        cells
+          .filter(({ scrollWidth, clientWidth }) => scrollWidth > clientWidth)
+          .map(({ textContent }) => textContent),
+      );
+    expect(cutCells).toEqual([]);
     const sides = await page
       .getByRole("main")
       .locator("a:visible, button:visible")
@@ -204,10 +214,7 @@ test("there is no next page when the API gives none", async ({
   page,
   request,
 }) => {
-  const vehicle = await createVehicle(request, newNumber("VH"));
-  const { id } = await (await request.get(vehicle)).json();
-  await page.goto(`/vehicles?before=${id + 1}`);
-  await expect(vehicles(page).first()).toBeVisible();
+  await createVehicle(request, newNumber("VH"));
   // `id` 1 is the only vehicle older than 2.
   await page.goto("/vehicles?before=2");
 
@@ -481,7 +488,8 @@ test("asking again does not give more time to a request that hangs", async ({
   await expect(status(page)).toHaveText("Datos de las 10:42");
 });
 
-test("an answer that stops half way is no answer either", async ({ page }) => {
+/** The answer starts and never ends. Returns once the browser has its start. */
+async function openHalfAnswer(page: Page) {
   const half = createServer((_, answer) => {
     answer.writeHead(200, {
       "Content-Type": "application/json",
@@ -489,6 +497,8 @@ test("an answer that stops half way is no answer either", async ({ page }) => {
     });
     answer.write('{"items": [');
   }).listen(0, "127.0.0.1");
+  // It does not keep the tests waiting for it at the end.
+  half.unref();
   await once(half, "listening");
   const address = half.address();
   const port = typeof address === "object" ? address?.port : undefined;
@@ -496,15 +506,31 @@ test("an answer that stops half way is no answer either", async ({ page }) => {
     route.continue({ url: `http://127.0.0.1:${port}/api/vehicles` }),
   );
   await page.clock.install({ time: AT_10_42 });
-  const started = once(half, "request");
+  const started = page.waitForEvent("response", (answer) =>
+    answer.url().includes("/api/vehicles"),
+  );
   await page.goto("/vehicles");
   await started;
   await expect(status(page)).toHaveText("Cargando vehículos…");
+}
+
+test("an answer that stops half way is no answer either", async ({ page }) => {
+  await openHalfAnswer(page);
 
   await page.clock.fastForward(5000);
+
   await expect(page.getByRole("alert")).toHaveText(CANNOT_CONNECT);
-  half.closeAllConnections();
-  half.close();
+});
+
+test("the limit arrives also after the browser frees memory", async ({
+  page,
+}) => {
+  await openHalfAnswer(page);
+
+  await page.requestGC();
+  await page.clock.fastForward(5000);
+
+  await expect(page.getByRole("alert")).toHaveText(CANNOT_CONNECT, AT_ONCE);
 });
 
 test("without a network the failure is seen at once", async ({

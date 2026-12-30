@@ -28,7 +28,7 @@ flowchart TB
         planned["Planned"]
     end
 
-    people -. "Use, in a browser [HTTP]" .-> web
+    people -- "Use, in a browser [HTTP]" --> web
     web -- "Sends requests to [JSON over HTTP]" --> api
     simulator -- "Sends requests to [JSON over HTTP]" --> api
     api -- "Reads and writes as the user app [SQL, psycopg]" --> database
