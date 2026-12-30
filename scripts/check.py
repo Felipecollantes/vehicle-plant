@@ -24,8 +24,11 @@ BASE_REF = os.environ.get("BASE_REF", "main")
 COMMANDS = {
     "style": ["ruff format --check .", "ruff check ."],
     "types": ["ty check"],
-    # -B: do not keep a compiled copy that could outlive a quick change.
-    "tests": ["python -BPm pytest -q"],
+    # Like python -BP, but the workers inherit it: nothing of the folder replaces a module,
+    # and no compiled copy outlives a quick change.
+    "tests": [
+        "env PYTHONSAFEPATH=1 PYTHONDONTWRITEBYTECODE=1 python -m pytest -q -n 4"
+    ],
 }
 COMMANDS["style"] += ["npm --prefix web run style"]
 COMMANDS["types"] += [
@@ -43,6 +46,7 @@ PROTECTED = """
     .github/* .githooks/* *.gitignore *.gitmodules *.ignore *.claude/* *.codex/* *.mcp.json *.vscode/* orca.yaml
     *pyproject.toml *conftest.py *pytest.* *tox.ini *setup.cfg *ruff.toml *ty.toml *uv.toml
     *package.json *.npmrc *playwright.config.* *biome.json* *tsconfig*.json *-snapshots/*
+    web/tests/plant.ts web/tests/server.py
 """
 # In a project file, a new version is not a new rule; a new name is.
 EXACT_VERSION = re.compile(r'(?<===)[\w.]+(?=")|(?<=": ")\d+\.\d+\.\d[\w.+-]*(?=")')
