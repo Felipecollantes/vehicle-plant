@@ -47,9 +47,9 @@ app = FastAPI(
     responses={"default": {"model": errors.Problem, "description": "An error"}},
 )
 app.openapi = describe_contract
-# Before `follow_request`, which hides from it the size of the answer.
+# Before `logs.install`, which hides from it the size of the answer.
 app.add_middleware(GZipMiddleware)
-app.middleware("http")(logs.follow_request)
+logs.install(app)
 errors.install(app)
 
 # Here and not in `app`: there it would answer after `follow_request`, without our shape.
