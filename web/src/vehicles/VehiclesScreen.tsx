@@ -1,11 +1,19 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useSearch } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
-import { listVehicles } from "../api";
+import { listVehicles, type VehicleQuery } from "../api";
 import { describeFailure } from "../problems";
 import { Screen } from "../ui/Screen";
 import { VehicleFilter } from "./VehicleFilter";
 import { VehicleList } from "./VehicleList";
+
+/** After the first page, an empty one says nothing about the vehicles of the others. */
+function chooseEmptyText({ stopped, before }: VehicleQuery) {
+  if (before) {
+    return stopped ? "vehicles.noMoreStopped" : "vehicles.noMore";
+  }
+  return stopped ? "vehicles.noneStopped" : "vehicles.empty";
+}
 
 export function VehiclesScreen() {
   const { t } = useTranslation();
@@ -57,11 +65,7 @@ export function VehiclesScreen() {
           )}
         </div>
       )}
-      {data?.items.length === 0 && (
-        <p>
-          {search.stopped ? t("vehicles.noneStopped") : t("vehicles.empty")}
-        </p>
-      )}
+      {data?.items.length === 0 && <p>{t(chooseEmptyText(search))}</p>}
       {data && data.items.length > 0 && <VehicleList vehicles={data.items} />}
       {data?.next && (
         <Link

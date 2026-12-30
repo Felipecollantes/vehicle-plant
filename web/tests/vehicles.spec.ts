@@ -74,12 +74,16 @@ async function expectToFit(page: Page) {
       () => document.documentElement.scrollWidth,
     );
     expect(contentWidth).toBe(width);
-    const pressed = page.getByRole("main").locator("a:visible, button:visible");
-    for (const target of await pressed.all()) {
-      const box = await target.boundingBox();
-      expect(box?.width).toBeGreaterThanOrEqual(48);
-      expect(box?.height).toBeGreaterThanOrEqual(48);
-    }
+    const sides = await page
+      .getByRole("main")
+      .locator("a:visible, button:visible")
+      .evaluateAll((targets) =>
+        targets.flatMap((target) => {
+          const { width: across, height } = target.getBoundingClientRect();
+          return [across, height];
+        }),
+      );
+    expect(Math.min(...sides)).toBeGreaterThanOrEqual(48);
   }
 }
 
@@ -324,6 +328,51 @@ test("without vehicles, it says why", async ({ page }) => {
   await expect(page.getByText("Todavía no hay vehículos")).toHaveCount(0);
 });
 
+test("an empty page after the first does not say that the plant is empty", async ({
+  page,
+  request,
+}) => {
+  await openDefect(request, await createVehicle(request, newNumber("VH")));
+  // No vehicle is older than the first one.
+  await page.goto("/vehicles?before=1");
+  const main = page.getByRole("main");
+  await expect(main.getByText("No hay más vehículos")).toBeVisible();
+  await expect(main.getByText("Todavía no hay vehículos")).toHaveCount(0);
+  await page.getByRole("button", { name: "English" }).click();
+  await expect(main.getByText("No more vehicles")).toBeVisible();
+
+  await page.goto("/vehicles?stopped=true&before=1");
+  await expect(main.getByText("No more stopped vehicles")).toBeVisible();
+  await page.getByRole("button", { name: "Español" }).click();
+  await expect(main.getByText("No hay más vehículos parados")).toBeVisible();
+  await expect(main.getByText("Ningún vehículo parado")).toHaveCount(0);
+});
+
+test("the next page keeps the filter", async ({ page, request }) => {
+  const moving = newNumber("VH");
+  await createVehicle(request, moving);
+  const start = newNumber("VH");
+  const defects: Promise<void>[] = [];
+  for (let position = 1; position <= 51; position += 1) {
+    const number = `${start}-${String(position).padStart(2, "0")}`;
+    defects.push(openDefect(request, await createVehicle(request, number)));
+  }
+  await Promise.all(defects);
+  await page.goto("/vehicles?stopped=true");
+  await expect(vehicles(page)).toHaveCount(50);
+  await expect(vehicles(page).last()).toContainText(`${start}-02`);
+
+  await nextLink(page).click();
+  await expect(page).toHaveURL(/\?stopped=true&before=\d+$/);
+  await expect(vehicles(page).first()).toContainText(`${start}-01`);
+  await expect(page.getByText(moving)).toHaveCount(0);
+
+  await page.goBack();
+  await expect(page).toHaveURL("/vehicles?stopped=true");
+  await expect(vehicles(page).first()).toContainText(`${start}-51`);
+  await expect(vehicles(page)).toHaveCount(50);
+});
+
 test("an error with nothing to show can be tried again", async ({
   page,
   request,
@@ -520,38 +569,48 @@ const STATES = [
     name: "with vehicles",
     answer: (route: Route) => route.continue(),
     es: "Datos de las",
+    en: "Data from",
   },
-  { name: "loading", answer: hang, es: "Cargando vehículos…" },
+  {
+    name: "loading",
+    answer: hang,
+    es: "Cargando vehículos…",
+    en: "Loading vehicles…",
+  },
   {
     name: "empty",
     answer: (route: Route) =>
       route.fulfill({ json: { items: [], next: null } }),
     es: "Todavía no hay vehículos",
+    en: "There are no vehicles yet",
   },
   {
     name: "with an error",
     answer: (route: Route) => route.fulfill(problem("internal_error")),
     es: "Algo ha fallado en la planta. Si avisas, da este número: 0123456789abcdef0123456789abcdef",
+    en: "Something has failed in the plant. If you report it, give this number: 0123456789abcdef0123456789abcdef",
   },
 ];
 
-for (const { name, answer, es } of STATES) {
-  test(`the screen ${name} is accessible and fits`, async ({
-    page,
-    request,
-  }) => {
-    await createTwo(request);
-    await page.route(LIST, answer);
-    await page.goto("/vehicles");
-    await expect(page.getByText(es)).toBeVisible();
-    await expectToFit(page);
-    await expectAccessible(page);
+for (const { name, answer, es, en } of STATES) {
+  for (const { language, text } of [
+    { language: "Español", text: es },
+    { language: "English", text: en },
+  ]) {
+    test(`the screen ${name} is accessible and fits in ${language}`, async ({
+      page,
+      request,
+    }) => {
+      await createTwo(request);
+      await page.route(LIST, answer);
+      await page.goto("/vehicles");
+      await page.getByRole("button", { name: language }).click();
+      await expect(page.getByText(text)).toBeVisible();
 
-    await page.getByRole("button", { name: "English" }).click();
-    await expect(page.getByText(es)).toHaveCount(0);
-    await expectToFit(page);
-    await expectAccessible(page);
-  });
+      await expectToFit(page);
+      await expectAccessible(page);
+    });
+  }
 }
 
 for (const width of [320, 1280]) {

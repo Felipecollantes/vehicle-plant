@@ -19,6 +19,8 @@ export const en: typeof es = {
     notUpdated: "The data could not be updated.",
     empty: "There are no vehicles yet",
     noneStopped: "No vehicle is stopped",
+    noMore: "No more vehicles",
+    noMoreStopped: "No more stopped vehicles",
     number: "Number",
     model: "Model",
     place: "Place",

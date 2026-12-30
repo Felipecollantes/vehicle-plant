@@ -19,6 +19,8 @@ export const es = {
     notUpdated: "No se han podido actualizar los datos.",
     empty: "Todavía no hay vehículos",
     noneStopped: "Ningún vehículo parado",
+    noMore: "No hay más vehículos",
+    noMoreStopped: "No hay más vehículos parados",
     number: "Número",
     model: "Modelo",
     place: "Lugar",
