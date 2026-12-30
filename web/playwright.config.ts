@@ -6,6 +6,8 @@ export default defineConfig({
   testMatch: "**/*.spec.ts",
   forbidOnly: true,
   fullyParallel: true,
+  // The same in every computer: all the cores of GitHub, less than half of a Mac.
+  workers: 4,
   // A field with another name would make every test wait until its limit.
   maxFailures: 1,
   reporter: "line",
