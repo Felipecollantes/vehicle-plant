@@ -48,12 +48,11 @@ jobs:
         working-directory: proposal
         run: |
           npm --prefix web ci
-          npm --prefix web exec -- playwright install --with-deps chromium webkit
+          npm --prefix web exec -- playwright install --with-deps --only-shell chromium webkit
       - name: Check
         working-directory: proposal
         env:
           BASE_REF: ${{ github.event.pull_request.base.sha }}
-          ALLOWED: ok-b3fe361bb0c7
         run: |
           uv lock --check --refresh
           uv run --project . --locked ../guard/scripts/check.py

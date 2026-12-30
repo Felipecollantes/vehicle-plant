@@ -189,6 +189,11 @@ def test_what_judges_or_launches_agents_is_told_to_the_person(name: str) -> None
     assert "+b" in ask(f"scripts/{name}", "a\n", "b\n")
 
 
+@pytest.mark.parametrize("name", ["plant.ts", "server.py"])
+def test_what_the_browser_tests_run_on_is_told_to_the_person(name: str) -> None:
+    assert "+b" in ask(f"web/tests/{name}", "a\n", "b\n")
+
+
 def test_a_new_version_of_a_package_is_not_told() -> None:
     assert ask("pyproject.toml", '"ruff==1.0"\n', '"ruff==1.1"\n') == ""
 
