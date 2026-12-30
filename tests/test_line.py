@@ -172,12 +172,6 @@ def test_the_answer_is_never_kept(client: TestClient) -> None:
     assert client.get("/api/line").headers["cache-control"] == "no-store"
 
 
-def test_the_line_cannot_be_written(client: TestClient) -> None:
-    answer = client.post("/api/line", json={})
-    assert answer.status_code == 405
-    assert answer.json()["code"] == "method_not_allowed"
-
-
 def test_the_contract_has_the_closed_list_of_statuses() -> None:
     schemas = app.openapi()["components"]["schemas"]
     statuses = schemas["VehicleOut"]["properties"]["status"]

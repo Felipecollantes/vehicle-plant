@@ -116,9 +116,21 @@ The other queries, on the data just loaded, in the same run and also without JIT
 | Defects of a vehicle | 0.4 ms | 1.9 ms |
 | Advance a vehicle | 0.4 ms | 1.8 ms |
 
-**Not explained.** Earlier the same day, on data just loaded and with JIT on, some runs of the summary took 56.2 ms for
-one person and 52.1, 59.7 and 69.3 ms for eight. Their plans had no JIT, so switching it off does not explain them, and
-they may happen again.
+**Is the limit always met?** Not shown. With the final code, none of 44 rounds of the summary with no tests of ours
+running went over 50 ms; the highest took 46.5 ms, in the first 30 seconds after loading. In 11 of them we checked that
+nobody else was at work on the server: 28.4 at most. With the Python tests running in one process against the same
+server, in five rounds, 38.6 at most. In the only round with six copies of the tests at once (paused one by one as it
+ran) and a load of 8.7 to 10.7, the summary took **51.0 ms** for eight people, against 21.4 and 21.3 in the quiet rounds
+before and after. So a busy computer can take it over the limit.
+
+**The slow runs.** Earlier the same day, on data just loaded and with JIT on, some runs of the summary took 56.2 ms for
+one person and 52.1, 59.7 and 69.3 ms for eight. Their plans had no JIT. A busy computer may be the cause, but it is not
+proved: there the other queries grew more (stopped vehicles by station up to 19.8 ms and advancing up to 6.1 ms for
+eight, against 5.3 and 2.1 with the six copies), and that trial was cut after one round.
+
+`README.md` repeats one run on data just loaded, the summary and the other queries, with the server of
+`performance/compose.yaml`. The mixed and bloated states, the rounds, the columns with JIT and the runs with tests were
+trials made apart, with scripts that are not in the repository.
 
 ## The API
 
