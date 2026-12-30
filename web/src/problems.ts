@@ -2,7 +2,7 @@ import type { TFunction } from "i18next";
 import type { Problem } from "./api";
 import { es } from "./texts/es";
 
-// What the browser throws without a network, and when the limit of time ends: Safari gives
+// What the browser throws without a network, and when the limit of time ends: WebKit gives
 // the last one if the answer had already started.
 const NO_ANSWER = ["TypeError", "TimeoutError", "AbortError"];
 

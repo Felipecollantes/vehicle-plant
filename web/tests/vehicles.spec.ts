@@ -295,21 +295,27 @@ test("the age of the data is the time of the last good answer", async ({
 
 test("the result of updating is announced also in the same minute", async ({
   page,
+  request,
 }) => {
   await page.clock.install({ time: AT_10_42 });
   await page.goto("/vehicles");
   await expect(status(page)).toHaveText("Datos de las 10:42");
-  let held: Route | undefined;
+  const held: Route[] = [];
   await page.route(LIST, (route) => {
-    held = route;
+    held.push(route);
   });
 
   await updateButton(page).focus();
   await page.keyboard.press("Enter");
   await expect(status(page)).toHaveText("Datos de las 10:42. Actualizando…");
-  await held?.continue();
+  await expect.poll(() => held.length).toBe(1);
+  const newer = newNumber("VH");
+  await createVehicle(request, newer);
+  await Promise.all(held.map((route) => route.continue()));
 
+  await expect(vehicles(page).first()).toContainText(newer);
   await expect(status(page)).toHaveText("Datos de las 10:42");
+  await expect(page.getByRole("alert")).toHaveCount(0);
   await expect(updateButton(page)).toBeFocused();
 });
 
@@ -493,7 +499,7 @@ async function openHalfAnswer(page: Page) {
   const half = createServer((_, answer) => {
     answer.writeHead(200, {
       "Content-Type": "application/json",
-      "Access-Control-Allow-Origin": "*", // Safari notices the other port.
+      "Access-Control-Allow-Origin": "*", // WebKit notices the other port.
     });
     answer.write('{"items": [');
   }).listen(0, "127.0.0.1");
@@ -628,6 +634,11 @@ for (const { name, answer, es, en } of STATES) {
       request,
     }) => {
       await createTwo(request);
+      // The limit of 5 seconds never arrives: on a slow computer, axe would look at the error
+      // and not at the loading. The clock cannot stop, because axe needs it.
+      await page.addInitScript(() => {
+        AbortSignal.timeout = () => new AbortController().signal;
+      });
       await page.route(LIST, answer);
       await page.goto("/vehicles");
       await page.getByRole("button", { name: language }).click();
@@ -721,7 +732,7 @@ test("the keyboard goes through the whole screen in order", async ({
   }
   await page.goto("/vehicles");
   await expect(nextLink(page)).toBeVisible();
-  // Safari only stops at the links with Option.
+  // WebKit only stops at the links with Option.
   const tab = browserName === "webkit" ? "Alt+Tab" : "Tab";
   await page.getByRole("heading", { level: 1 }).focus();
 

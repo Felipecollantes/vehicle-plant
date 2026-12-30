@@ -14,7 +14,7 @@ config:
     wrappingWidth: 320
 ---
 flowchart TB
-    people["<b>People of the plant</b><br/>[Person]<br/>Mark steps, report defects<br/>and release vehicles"]
+    people["<b>People of the plant</b><br/>[Person]<br/>See the vehicles.<br/>Planned: mark steps, report<br/>defects and release"]
     simulator["<b>Simulator</b><br/>[Test tool: Python]<br/>Takes vehicles through the line,<br/>as a person would"]
 
     subgraph plant["The product [Software system]"]
@@ -35,8 +35,8 @@ flowchart TB
 
     classDef today fill:#1f6f43,stroke:#0f3d24,color:#ffffff
     classDef later fill:#ffffff,stroke:#555555,color:#222222,stroke-dasharray:6 4
-    class database,api,simulator,web,exists today
-    class people,planned later
+    class people,database,api,simulator,web,exists today
+    class planned later
 ```
 
 It follows the container diagram of the [C4 model](https://c4model.com/diagrams/container), where a container is an
