@@ -112,7 +112,18 @@ def test_a_cut_call_to_the_api_claims_no_status(
     line = request_line(caplog)
     assert (line["method"], line["path"]) == (method, "/api/vehicles")
     assert line["status"] is None
+    # Nothing that arrived was wrong, also when the body did not arrive whole.
+    assert line["error"] is None
     assert [each for each in lines(caplog) if each["level"] == "ERROR"] == []
+
+
+def test_a_whole_body_that_is_wrong_is_noted_also_if_the_browser_left(
+    client: TestClient, caplog: pytest.LogCaptureFixture
+) -> None:
+    unreadable = {"type": "http.request", "body": b"\xff", "more_body": False}
+    leave(client, "POST", "/api/vehicles", unreadable)
+    line = request_line(caplog)
+    assert (line["status"], line["error"]) == (None, "malformed_request")
 
 
 def test_a_real_error_is_noted_while_the_browser_waits(
