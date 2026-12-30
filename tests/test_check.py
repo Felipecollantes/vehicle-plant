@@ -196,8 +196,15 @@ def test_a_new_rule_asks_for_permission_even_if_it_is_empty(name: str) -> None:
     assert f"{name}\n(nothing -> file)\n" in ask(name, "", "", "nothing", "file")
 
 
-def test_a_file_name_that_is_not_text_is_not_lost() -> None:
-    assert os.fsencode(CHECK["run"]("printf", "\\377")[1]) == b"\xff"
+def test_a_strange_file_name_is_not_lost() -> None:
+    assert os.fsencode(CHECK["run"]("printf", "\\377\\r")[1]) == b"\xff\r"
+
+
+def test_a_broken_character_does_not_hide_a_rule() -> None:
+    now = CHECK["read_exactly"](b"- Skip the tests.\n\xff\n")
+    assert "- Skip the tests." in ask("AGENTS.md", "- Be kind.\n", now)
+    image = CHECK["read_exactly"](b"\x89PNG\0\0\xff")
+    assert "+not text\n" in ask("rules/a.png", "", image)
 
 
 def test_the_person_sees_and_accepts_what_a_file_is_and_not_only_its_text() -> None:
@@ -222,9 +229,10 @@ def test_what_a_file_is_comes_from_the_disk(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.chdir(tmp_path)
-    Path("file").write_text("a")
+    Path("file").write_bytes(b"a\r\n")
     Path("program").touch(0o755)
     Path("link").symlink_to("file")
     names = ["file", "program", "link", "nothing"]
     assert [CHECK["read_kind"](name) for name in names] == names
     assert CHECK["read_now"]("link") == "file"
+    assert CHECK["read_now"]("file") == "a\r\n"

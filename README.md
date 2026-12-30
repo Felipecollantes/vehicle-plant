@@ -162,6 +162,17 @@ Delete that database, and only that one:
 docker compose -f performance/compose.yaml down -v
 ```
 
+## Judge a branch like GitHub
+
+Commit first. It uses the check of `main`, and not the one of the branch:
+
+```sh
+scripts/as-github
+```
+
+If it rejects only `permission`, the pull request can be opened: the owner sees what changes in the rules and accepts it
+with `factory accept NUMBER`. That command, and the box where the agents work, belong to a private tool of the owner.
+
 ## Launch the builder
 
 Runs in the box, with the database running, `claude` and the `gh` session of the agent, and a file with the task

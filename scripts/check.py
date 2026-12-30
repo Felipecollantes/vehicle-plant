@@ -70,14 +70,9 @@ type Kinds = dict[str, tuple[str, str]]
 
 
 def run(*command: str) -> tuple[bool, str]:
-    result = subprocess.run(
-        command,
-        check=False,
-        capture_output=True,
-        encoding="utf-8",
-        errors="surrogateescape",
-    )
-    return result.returncode == 0, result.stdout + result.stderr
+    result = subprocess.run(command, check=False, capture_output=True)
+    # Every byte, also in a file name: Python would change some ends of line.
+    return result.returncode == 0, os.fsdecode(result.stdout + result.stderr)
 
 
 def first_failure(commands: list[str]) -> str:
@@ -199,7 +194,7 @@ def lost(
 
 
 def show_change(before: str, now: str) -> str:
-    if "\0" in now:
+    if "\0" in now[1:]:  # an image, not a rule with one broken character
         return "+not text\n"
     # Not splitlines: it drops characters that end a line for Python and nobody sees.
     lines = list(unified_diff(before.split("\n"), now.split("\n"), n=0, lineterm=""))
@@ -242,7 +237,7 @@ def check_web() -> str:
     try:
         lock = json.loads(Path("web/package-lock.json").read_text("utf-8"))
         packages = lock["packages"].items()
-    except (OSError, ValueError, LookupError, TypeError, AttributeError) as error:
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
         return f"web/package-lock.json cannot be read: {error!r}"
     for place, package in packages:
         name = place.rpartition("node_modules/")[2]

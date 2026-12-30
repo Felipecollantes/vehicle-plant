@@ -3,6 +3,7 @@
 set -eu
 [ -z "$(git status --porcelain)" ] || { echo "First commit: GitHub does not see the rest."; exit 1; }
 git fetch -q origin main
+uv lock -q --check --refresh || { echo "First: uv lock"; exit 1; }
 git merge-base --is-ancestor origin/main HEAD || { echo "First: git merge origin/main"; exit 1; }
 guard=$(mktemp -d)
 trap 'rm -rf "$guard"' EXIT
