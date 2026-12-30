@@ -15,6 +15,7 @@ from fastapi.responses import JSONResponse
 from fastapi.routing import iter_route_contexts
 from pydantic import BaseModel, Field
 from starlette.exceptions import HTTPException
+from starlette.requests import ClientDisconnect
 
 DOCUMENT = Path("docs/errors.md")
 ADDRESS = "https://github.com/Felipecollantes/vehicle-plant/blob/main/docs/errors.md"
@@ -196,7 +197,11 @@ def handle_http_error(request: Request, error: HTTPException) -> JSONResponse:
     headers = error.headers
     if error.status_code == METHOD_NOT_ALLOWED:
         headers = {"Allow": ", ".join(allowed_methods(request))}
-    return answer(request, CODES[error.status_code], headers=headers)
+    response = answer(request, CODES[error.status_code], headers=headers)
+    if isinstance(error.__cause__, ClientDisconnect):
+        # The browser left before sending the whole body: nothing it sent was wrong.
+        request.state.error = None
+    return response
 
 
 def handle_broken_rule(request: Request, error: psycopg.IntegrityError) -> JSONResponse:

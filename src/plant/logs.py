@@ -11,7 +11,8 @@ from typing import override
 from uuid import uuid4
 
 import psycopg
-from fastapi import Request, Response
+from fastapi import FastAPI, Request, Response
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from plant import errors
 
@@ -53,6 +54,38 @@ def configure() -> None:
     logging.basicConfig(level=logging.INFO, handlers=[handler])
 
 
+class AnswerAfterACut:
+    """Answer in place of an app that stops without doing it because the browser left.
+
+    A file of the web does that, and `follow_request` cannot wait for no answer.
+    """
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        left = answered = False
+
+        async def hear() -> Message:
+            nonlocal left
+            scope["state"]["asked"] = True
+            message = await receive()
+            left = left or message["type"] == "http.disconnect"
+            return message
+
+        async def say(message: Message) -> None:
+            nonlocal answered
+            await send(message)
+            # Only now: the cut can cancel a send before anything leaves.
+            answered = True
+
+        # A real failure goes through: it is raised, not answered here.
+        await self.app(scope, hear, say)
+        if left and not answered:
+            # Nobody receives it: any answer that is not an error would do.
+            await Response(status_code=204)(scope, receive, send)
+
+
 async def follow_request(
     request: Request, call_next: Callable[[Request], Awaitable[Response]]
 ) -> Response:
@@ -61,6 +94,7 @@ async def follow_request(
     request.state.request_id = uuid4().hex
     request.state.error = None
     request.state.given_up = False
+    request.state.asked = False
     try:
         async with asyncio.timeout(SECONDS_PER_REQUEST):
             response = await call_next(request)
@@ -82,14 +116,24 @@ async def follow_request(
         )
         response = errors.answer(request, "internal_error")
     response.headers["X-Request-ID"] = request.state.request_id
+    # A status that nobody is there to receive would not be true.
+    # With `Expect`, asking would invite a body nobody read: then a cut stays unknown.
+    unasked = "expect" in request.headers and not request.state.asked
+    left = not unasked and await request.is_disconnected()
     # Without the query or the body: they could carry personal data.
     fields = {
         "request_id": request.state.request_id,
         "method": request.method,
         "path": request.url.path,
-        "status": response.status_code,
+        "status": None if left else response.status_code,
         "error": request.state.error,
         "milliseconds": round((time.perf_counter() - start) * 1000, 1),
     }
     logger.info("request", extra={"fields": fields})
     return response
+
+
+def install(app: FastAPI) -> None:
+    """Add them around what is already added, which they must see from outside."""
+    app.add_middleware(AnswerAfterACut)
+    app.middleware("http")(follow_request)
