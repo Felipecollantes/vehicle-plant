@@ -38,8 +38,8 @@ COMMANDS["tests"].append("npm --prefix web run tests")
 MAX_JAVASCRIPT = 150_000  # compressed bytes that the first screen loads
 # Files that judge the work, state its rules, instruct an agent or run by themselves.
 PROTECTED = """
-    scripts/check.py *AGENTS.md *CLAUDE.md rules/* prompts/* docs/domain.md
-    .githooks/* *.gitignore *.claude/* *.codex/* *.mcp.json *.vscode/* orca.yaml
+    scripts/* *AGENTS.md *CLAUDE.md rules/* prompts/* docs/domain.md
+    .githooks/* *.gitignore *.gitmodules *.ignore *.claude/* *.codex/* *.mcp.json *.vscode/* orca.yaml
     *pyproject.toml *conftest.py *pytest.* *tox.ini *setup.cfg *ruff.toml *ty.toml *uv.toml
     *package.json *.npmrc *playwright.config.* *biome.json* *tsconfig*.json *-snapshots/*
 """
@@ -62,14 +62,17 @@ SECRETS = re.compile(
     rb"(?!(?:localhost|127\.0\.0\.1|\[::1\]|db|host\.docker\.internal)(?![\w.,-]))"
 )
 
+# What Git keeps of a file besides its text.
+KINDS = {"100644": "file", "100755": "program", "120000": "link"}
+
 type Texts = dict[str, str]
+type Kinds = dict[str, tuple[str, str]]
 
 
 def run(*command: str) -> tuple[bool, str]:
-    result = subprocess.run(
-        command, check=False, capture_output=True, encoding="utf-8", errors="replace"
-    )
-    return result.returncode == 0, result.stdout + result.stderr
+    result = subprocess.run(command, check=False, capture_output=True)
+    # Every byte, also in a file name: Python would change some ends of line.
+    return result.returncode == 0, os.fsdecode(result.stdout + result.stderr)
 
 
 def first_failure(commands: list[str]) -> str:
@@ -86,25 +89,56 @@ def find_secrets(files: list[str]) -> str:
     return f"Possible key in: {', '.join(found)}" if found else ""
 
 
-def read_changes(files: list[str]) -> tuple[Texts, Texts]:
-    """Return each changed file as it was in the base branch and as it is now."""
-    has_base, listing = run("git", "ls-tree", "-rz", "--name-only", BASE_REF)
+def read_exactly(raw: bytes) -> str:
+    """Keep every byte: two different files never give the same text."""
+    try:
+        text = raw.decode()
+    except UnicodeDecodeError:
+        text = "\0"
+    # Only what is not text has this mark.
+    return "\0" + raw.decode("latin-1") if "\0" in text else text
+
+
+def read_base(name: str) -> str:
+    command = ["git", "show", f"{BASE_REF}:{name}"]
+    return read_exactly(subprocess.run(command, check=True, capture_output=True).stdout)
+
+
+def read_now(name: str) -> str:
+    path = Path(name)
+    if path.is_symlink():
+        return read_exactly(os.fsencode(path.readlink()))
+    return read_exactly(path.read_bytes()) if path.is_file() else ""
+
+
+def read_kind(name: str) -> str:
+    path = Path(name)
+    if path.is_symlink():
+        return "link"
+    if not path.is_file():
+        return "nothing"
+    return "program" if path.stat().st_mode & 0o100 else "file"
+
+
+def read_changes(files: list[str]) -> tuple[Texts, Texts, Kinds]:
+    """Return each changed file in the base branch and now: its text and what it is."""
+    has_base, listing = run("git", "ls-tree", "-rz", BASE_REF)
     if not has_base:
         if "BASE_REF" in os.environ:
             sys.exit(f"Base not found: {BASE_REF}")
-        return {}, {}
-    base = set(listing.split("\0"))
+        return {}, {}, {}
+    entries = [entry.partition("\t") for entry in listing.split("\0") if entry]
+    # Another repository inside this one has no kind: .gitmodules brings it.
+    base = {
+        name: KINDS[facts.split()[0]]
+        for facts, _, name in entries
+        if facts.split()[0] in KINDS
+    }
     _, touched = run("git", "diff", "-z", "--no-renames", "--name-only", BASE_REF)
-    names = sorted((set(touched.split("\0")) | (set(files) - base)) - {""})
-    before = {
-        name: run("git", "show", f"{BASE_REF}:{name}")[1] if name in base else ""
-        for name in names
-    }
-    now = {
-        name: Path(name).read_text("utf-8", "replace") if Path(name).is_file() else ""
-        for name in names
-    }
-    return before, now
+    names = sorted((set(touched.split("\0")) | (set(files) - set(base))) - {""})
+    before = {name: read_base(name) if name in base else "" for name in names}
+    kinds = {name: (base.get(name, "nothing"), read_kind(name)) for name in names}
+    return before, {name: read_now(name) for name in names}, kinds
 
 
 def expectations_in(node: ast.AST) -> list[str]:
@@ -160,34 +194,38 @@ def lost(
 
 
 def show_change(before: str, now: str) -> str:
-    if not before or "\0" in now:
-        return "+new file, or not text\n"
-    lines = list(unified_diff(before.splitlines(), now.splitlines(), n=0, lineterm=""))
+    if "\0" in now[1:]:  # an image, not a rule with one broken character
+        return "+not text\n"
+    # Not splitlines: it drops characters that end a line for Python and nobody sees.
+    lines = list(unified_diff(before.split("\n"), now.split("\n"), n=0, lineterm=""))
     return "".join(f"{line}\n" for line in lines[2:] if not line.startswith("@@"))
 
 
-def changed_rules(name: str, before: str, now: str) -> str:
-    if not any(fnmatch(name, pattern) for pattern in PROTECTED.split()):
+def changed_rules(name: str, before: str, now: str, kinds: tuple[str, str]) -> str:
+    is_rule = any(fnmatch(name, pattern) for pattern in PROTECTED.split())
+    # A link can put any text in the place of a rule.
+    if not is_rule and kinds[1] != "link":
         return ""
     if name.endswith(("pyproject.toml", "package.json")):
         before, now = (EXACT_VERSION.sub("", text) for text in (before, now))
-    return show_change(before, now) if before != now or not before else ""
+    kind = f"({kinds[0]} -> {kinds[1]})\n" if kinds[0] != kinds[1] else ""
+    return kind + (show_change(before, now) if before != now else "")
 
 
-def ask_permission(before: Texts, now: Texts) -> str:
+def ask_permission(before: Texts, now: Texts, kinds: Kinds) -> str:
     """Show what only the person can accept, and the code that accepts exactly that."""
     checks = lost(before, now, find_expectations, "-")
     exceptions = lost(now, before, find_switched_off, "+")
     browser = lost(before, now, find_browser_tests, "-")
-    report, exact = "", ""
+    report, exact = "", []
     for name in before:
-        rules = changed_rules(name, before[name], now[name])
-        if browser[name]:
+        rules = changed_rules(name, before[name], now[name], kinds[name])
+        if browser[name] and not rules:
             rules = show_change(before[name], now[name])
         if detail := rules + checks[name] + exceptions[name]:
             report += f"{name}\n{detail}"
-            exact += f"{name}\0{before[name]}\0{now[name]}\0"
-    code = f"ok-{sha256(exact.encode()).hexdigest()[:12]}"
+            exact.append((name, before[name], now[name], kinds[name]))
+    code = f"ok-{sha256(repr(exact).encode()).hexdigest()[:12]}"
     if not report or os.environ.get("ALLOWED") == code:
         return ""
     return f"{report}If the person accepts all this: ALLOWED: {code}"
@@ -198,10 +236,10 @@ def check_web() -> str:
     problems = ""
     try:
         lock = json.loads(Path("web/package-lock.json").read_text("utf-8"))
-        packages = lock["packages"]
-    except (OSError, ValueError, KeyError) as error:
+        packages = lock["packages"].items()
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
         return f"web/package-lock.json cannot be read: {error!r}"
-    for place, package in packages.items():
+    for place, package in packages:
         name = place.rpartition("node_modules/")[2]
         file = f"{name.rpartition('/')[2]}-{package.get('version')}.tgz"
         official = f"https://registry.npmjs.org/{name}/-/{file}"
@@ -233,6 +271,8 @@ def main() -> None:
     failures |= {name: first_failure(commands) for name, commands in COMMANDS.items()}
     failures["web"] = check_web()
     for name, detail in failures.items():
+        # A file name may not be text.
+        detail = detail.encode("utf-8", "backslashreplace").decode()
         print(f"FAIL {name}\n{detail}" if detail else f"PASS {name}")
 
     rejected = [name for name, detail in failures.items() if detail]

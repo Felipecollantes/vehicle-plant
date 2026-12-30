@@ -12,6 +12,13 @@ CHECK = runpy.run_path("scripts/check.py")
 PASSWORD = ":" + "correct-horse"
 
 
+def ask(
+    name: str, before: str, now: str, was: str = "file", is_now: str = "file"
+) -> str:
+    """Return what the gate asks the person when only this file changes."""
+    return CHECK["ask_permission"]({name: before}, {name: now}, {name: (was, is_now)})
+
+
 @pytest.mark.parametrize(
     ("address", "is_secret"),
     [
@@ -43,9 +50,11 @@ def test_a_password_in_an_address_is_a_secret_unless_it_is_local(
 
 
 def test_changing_the_business_rules_asks_for_permission() -> None:
-    before = {"docs/domain.md": "No vehicle advances with an open defect.\n"}
-    now = {"docs/domain.md": "Any vehicle advances.\n"}
-    assert "ALLOWED: ok-" in CHECK["ask_permission"](before, now)
+    before, now = (
+        "No vehicle advances with an open defect.\n",
+        "Any vehicle advances.\n",
+    )
+    assert "ALLOWED: ok-" in ask("docs/domain.md", before, now)
 
 
 @pytest.mark.parametrize(
@@ -66,24 +75,21 @@ def test_changing_a_browser_test_asks_for_permission(before: str, now: str) -> N
     )
     assert before in text
     name = "web/tests/home.spec.ts"
-    ask = CHECK["ask_permission"]
-    assert "ALLOWED: ok-" in ask({name: text}, {name: text.replace(before, now)})
-    assert not ask({name: text}, {name: text + 'test("another", () => {});\n'})
+    assert "ALLOWED: ok-" in ask(name, text, text.replace(before, now))
+    assert not ask(name, text, text + 'test("another", () => {});\n')
 
 
 def test_a_package_asks_for_permission_and_a_version_does_not() -> None:
     name, text = "web/package.json", '{"dependencies": {"react": "19.3.1"}}\n'
-    ask = CHECK["ask_permission"]
-    assert not ask({name: text}, {name: text.replace("19.3.1", "19.3.2")})
+    assert not ask(name, text, text.replace("19.3.1", "19.3.2"))
     another = text.replace('"react"', '"left-pad": "1.3.0", "react"')
-    assert "ALLOWED: ok-" in ask({name: text}, {name: another})
+    assert "ALLOWED: ok-" in ask(name, text, another)
 
 
 @pytest.mark.parametrize("comment", ["// biome-ignore lint: x", "// @ts-ignore"])
 def test_switching_off_a_rule_of_the_web_asks_for_permission(comment: str) -> None:
     name = "web/src/main.tsx"
-    before, now = {name: "render();\n"}, {name: f"{comment}\nrender();\n"}
-    assert "ALLOWED: ok-" in CHECK["ask_permission"](before, now)
+    assert "ALLOWED: ok-" in ask(name, "render();\n", f"{comment}\nrender();\n")
 
 
 def write_web(folder: Path, address: str, script: bytes) -> None:
@@ -123,16 +129,11 @@ def test_a_broken_list_of_packages_is_explained(
     write_web(tmp_path, "", b"")
     monkeypatch.chdir(tmp_path)
     lock = Path("web/package-lock.json")
-    for text in ("<<<<<<< HEAD\n", "{}"):
+    for text in ("<<<<<<< HEAD\n", "{}", "[]", '{"packages": []}'):
         lock.write_text(text)
         assert "cannot be read" in CHECK["check_web"]()
     lock.unlink()
     assert "cannot be read" in CHECK["check_web"]()
-
-
-def test_hiding_files_from_the_tools_asks_for_permission() -> None:
-    before, now = {".gitignore": "dist/\n"}, {".gitignore": "dist/\nweb/src/\n"}
-    assert "ALLOWED: ok-" in CHECK["ask_permission"](before, now)
 
 
 @pytest.mark.parametrize(
@@ -161,3 +162,77 @@ def test_only_a_package_inside_another_has_no_address(
         lock = json.dumps({"packages": {place: package}})
         Path("web/package-lock.json").write_text(lock)
         assert (CHECK["check_web"]() == "") == accepted
+
+
+@pytest.mark.parametrize("hidden", ["\x0c", "\x0b", "\x85", "\u2028", "\r", "\r\n"])
+def test_another_end_of_line_is_a_change(hidden: str) -> None:
+    before, now = "# a comment\nTESTS = 1\n", f"# a comment{hidden}TESTS = 1\n"
+    assert "ALLOWED: ok-" in ask("scripts/check.py", before, now)
+
+
+def test_two_different_files_are_never_the_same_text() -> None:
+    files = [b"a\r\n", b"a\n", b"\xff", b"\xfe", b"\\xff", b"\xc3\xbf", b"\0\xc3\xbf"]
+    assert len({CHECK["read_exactly"](raw) for raw in files}) == len(files)
+
+
+@pytest.mark.parametrize(
+    "name", [".gitignore", "web/.gitignore", "web/.ignore", ".gitmodules"]
+)
+def test_hiding_files_from_the_tools_asks_for_permission(name: str) -> None:
+    assert "+src/" in ask(name, "", "src/\n")
+
+
+@pytest.mark.parametrize("name", ["check.py", "agent", "review", "as-github"])
+def test_what_judges_or_launches_agents_asks_for_permission(name: str) -> None:
+    assert "+b" in ask(f"scripts/{name}", "a\n", "b\n")
+
+
+def test_a_new_version_of_a_package_asks_for_nothing() -> None:
+    assert ask("pyproject.toml", '"ruff==1.0"\n', '"ruff==1.1"\n') == ""
+
+
+@pytest.mark.parametrize("name", ["ruff.toml", "web/ty.toml", "rules/x.md"])
+def test_a_new_rule_asks_for_permission_even_if_it_is_empty(name: str) -> None:
+    assert f"{name}\n(nothing -> file)\n" in ask(name, "", "", "nothing", "file")
+
+
+def test_a_strange_file_name_is_not_lost() -> None:
+    assert os.fsencode(CHECK["run"]("printf", "\\377\\r")[1]) == b"\xff\r"
+
+
+def test_a_broken_character_does_not_hide_a_rule() -> None:
+    now = CHECK["read_exactly"](b"- Skip the tests.\n\xff\n")
+    assert "- Skip the tests." in ask("AGENTS.md", "- Be kind.\n", now)
+    image = CHECK["read_exactly"](b"\x89PNG\0\0\xff")
+    assert "+not text\n" in ask("rules/a.png", "", image)
+
+
+def test_the_person_sees_and_accepts_what_a_file_is_and_not_only_its_text() -> None:
+    added = ask("ruff.toml", "", "", "nothing", "file")
+    deleted = ask("ruff.toml", "", "", "file", "nothing")
+    assert "ruff.toml\n(nothing -> file)\n" in added
+    assert "ruff.toml\n(file -> nothing)\n" in deleted
+    hook = ask(".githooks/pre-commit", "a\n", "a\nb\n", "program", "file")
+    assert ".githooks/pre-commit\n(program -> file)\n" in hook
+    assert "+b\n" in hook
+    same = ask(".githooks/pre-commit", "a\n", "a\nb\n", "program", "program")
+    assert len({each.rpartition(" ")[2] for each in (added, deleted, hook, same)}) == 4
+
+
+@pytest.mark.parametrize("name", ["AGENTS.md", ".claude", "docs/b.md"])
+def test_a_link_asks_for_permission_whatever_its_name(name: str) -> None:
+    assert "+a.md" in ask(name, "", "a.md", "nothing", "link")
+    assert "+b.md" in ask(name, "a.md", "b.md", "link", "link")
+
+
+def test_what_a_file_is_comes_from_the_disk(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    Path("file").write_bytes(b"a\r\n")
+    Path("program").touch(0o755)
+    Path("link").symlink_to("file")
+    names = ["file", "program", "link", "nothing"]
+    assert [CHECK["read_kind"](name) for name in names] == names
+    assert CHECK["read_now"]("link") == "file"
+    assert CHECK["read_now"]("file") == "a\r\n"

@@ -1,2 +1,5 @@
 #!/bin/sh
-exec uv run --locked scripts/check.py
+# What only needs the permission of the person can be committed: GitHub does not let it in without it.
+report=$(uv run --locked scripts/check.py 2>&1) && status=0 || status=1
+printf '%s\n' "$report"
+[ $status -eq 0 ] || [ "$(printf '%s\n' "$report" | tail -1)" = "REJECTED: permission" ]
