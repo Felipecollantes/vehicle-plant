@@ -3,6 +3,9 @@ Do the task at the end. It is the only thing requested.
 - Read `AGENTS.md` and, if it exists, the sheet in `rules/` for what you touch.
 - First write the tests: one per criterion, and one per case that must fail.
   Write each expected value by hand, never with the same calculation as the code.
+- Before finishing, break the code once for each criterion that has a test, with the most similar mistake: another
+  order, a lost filter, the old call. Deleting it is not enough. For a "never", add what is forbidden. See a test
+  fail and undo it. The description of the pull request has the table: criterion, break, test that fails.
 - If a sheet and the task contradict each other, stop and say so. Do not choose.
 - Stay inside the folders of the task. No new dependencies or options.
 - If it grows past about 400 changed lines, without tests, documents or generated files, and the task
