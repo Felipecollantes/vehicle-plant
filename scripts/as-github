@@ -7,5 +7,5 @@ uv lock -q --check --refresh || { echo "First: uv lock"; exit 1; }
 git merge-base --is-ancestor origin/main HEAD || { echo "First: git merge origin/main"; exit 1; }
 guard=$(mktemp -d)
 trap 'rm -rf "$guard"' EXIT
-git show origin/main:scripts/check.py > "$guard/check.py"
-BASE_REF=origin/main uv run --project . --locked "$guard/check.py"
+git archive origin/main scripts | tar -xf - -C "$guard"
+BASE_REF=origin/main uv run --project . --locked "$guard/scripts/check.py"

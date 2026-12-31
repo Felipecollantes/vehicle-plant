@@ -1,0 +1,44 @@
+# What this project checks, in this order. Every command of a check must succeed.
+# `scripts/check.py` is the same in all the projects; this file is of each one.
+
+# Besides the rules that `check.py` always protects: what the browser tests run on.
+protected = ["web/tests/plant.ts", "web/tests/server.py"]
+
+[[checks]]
+name = "style"
+part = "python"
+commands = ["ruff format --check .", "ruff check .", "npm --prefix web run style"]
+
+[[checks]]
+name = "types"
+part = "python"
+commands = [
+  "ty check",
+  "python -m plant.contract --check",
+  "npm --prefix web run client",
+  "npm --prefix web run types",
+]
+
+[[checks]]
+name = "tests"
+part = "python"
+# The web first: the API is tested while it serves it. Then, like python -BP, but the workers inherit
+# it: nothing of the folder replaces a module, and no compiled copy outlives a quick change.
+commands = [
+  "npm --prefix web run build",
+  "env PYTHONSAFEPATH=1 PYTHONDONTWRITEBYTECODE=1 python -m pytest -q -n 4",
+]
+
+[[checks]]
+name = "chromium"
+part = "chromium"
+commands = ["npm --prefix web run build", "npm --prefix web run tests -- --project=chromium"]
+
+[[checks]]
+name = "webkit"
+part = "webkit"
+commands = ["npm --prefix web run build", "npm --prefix web run tests -- --project=webkit"]
+
+[web]
+folder = "web"
+max_javascript = 150_000 # compressed bytes that the first screen loads
