@@ -14,6 +14,6 @@ Do the task at the end. It is the only thing requested.
   table of breaks and, if it prints a `NOTICE`, why each change in it is needed. Open the PR only when
   told the person said yes.
 - Finish by saying: what you did for each numbered criterion, what you decided and why,
-  what you left out, and what could be removed.
+  what you are not sure about, what you left out, and what could be removed.
 
 Task:
