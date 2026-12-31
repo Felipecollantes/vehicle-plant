@@ -13,7 +13,9 @@ notes, the programs are right: correct the notes. Look too at `gh pr list --stat
 1. Look for the same work first: the open pull requests, the last ones merged, the workers and the
    code. If someone has it, continue there. Never start it twice.
 2. Write the task: their words as they are, numbered criteria, what stays out, its folders and its
-   risk. Could someone finish it with only this text and the diff? If not, split it.
+   risk. What the change leaves false or incomplete is work of the task, never something that stays out.
+   If it cannot go in, tell the person before starting. Could someone finish it with only this text and
+   the diff? If not, split it.
 3. Will it change more than about 400 lines, without counting tests, documents or generated files?
    Split it into pull requests that work alone, each with its tests. Try once: without a clean cut,
    keep it whole, write in the task that its size is accepted, and tell the person its size and why.
@@ -41,8 +43,9 @@ Start one worker for each piece, with `prompts/build.md` and the task:
 
 ## Until it is ready
 
-1. The worker runs `scripts/as-github`, pushes its branch and tells you. Ask the person if it opens the
-   pull request; with a yes, the worker opens it, with the description it prepared. Watch it with
+1. When the worker says that its branch is ready, ask the person only if the worker opens the pull
+   request. In the question, tell what you or the worker are not sure about, as information: what is
+   theirs to decide is asked before, on its own. Send the worker the answer. Watch it with
    `orca-ide automations watch-pr`. Never look again and again.
 2. If `check` prints a `NOTICE`, the pull request changes a rule, a test or a package. Read every line of
    it and judge if it is needed. What is not, goes back to the worker.
