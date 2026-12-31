@@ -50,8 +50,9 @@ Start one worker for each piece, with `prompts/build.md` and the task:
    or tests, or there is risk, review again: `AGENT=claude scripts/review NUMBER`, with
    `MODEL=claude-opus-5-6 BUDGET_USD=5` if there is risk. Stop when only details are left.
 4. Three failed fixes for the same cause: stop, think of another way and tell the person.
-5. Note each real defect of the reviewer with `lessons add`. What repeats, or is serious, is answered with
-   `/etc/box/improve.md`, never by the way in this pull request.
+5. Note each real defect of the reviewer with `lessons add`. It is still fixed here, as step 3 says. How to
+   stop what repeats, or is serious, from coming back is answered with `/etc/box/improve.md`, never by the
+   way in this pull request.
 6. When it is green and reviewed, one message: the link, what it does, what to look at and, if there is
    a screen, its pictures. If there is a `NOTICE`, also each change in it and why, in plain words and
    without leaving any out: their approval accepts them. Do not ask them to approve before this message.
