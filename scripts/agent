@@ -1,6 +1,6 @@
 #!/bin/sh
 # Usage: AGENT=claude ROLE=read scripts/agent FILE... > answer.txt
-# ROLE: read (default) or build (edits the current folder and opens the pull request; only Claude)
+# ROLE: read (default) or build (edits the current folder and pushes its branch; only Claude)
 # BUDGET_USD: stops at about this cost. Only Claude has the option.
 # MODEL: another model of the same vendor.
 # The only place that names a vendor. The rest of the method calls this.
@@ -10,13 +10,13 @@ brief=$(cat "$@")
 run() { printf '%s\n' "$brief" | "$@"; }
 cap="--max-budget-usd ${BUDGET_USD:-2} ${MODEL:+--model $MODEL}"
 if [ "${ROLE:-read}" = build ] && [ "$(gh api user --jq .login)" != "felipecollantes-agent" ]; then
-  echo "It opens pull requests: run it in the box, with the account felipecollantes-agent" >&2; exit 2
+  echo "It pushes its branch: run it in the box, with the account felipecollantes-agent" >&2; exit 2
 fi
 case "${AGENT:?Set AGENT: claude or codex}:${ROLE:-read}" in
   claude:read) run claude -p $cap --permission-mode dontAsk ;;
   claude:build)
     run claude -p $cap --permission-mode acceptEdits \
-      --allowedTools "Bash(uv run --locked scripts/check.py),Bash(uv run ruff format .),Bash(scripts/as-github),Bash(git switch *),Bash(git merge origin/main),Bash(git add *),Bash(git commit *),Bash(git push *),Bash(gh pr create *),Bash(uv run python -m plant.contract),Bash(npm --prefix web run *),Read(//plan/**),Edit(//workspace/LEARNING.md)" ;;
+      --allowedTools "Bash(uv run --locked scripts/check.py),Bash(uv run ruff format .),Bash(scripts/as-github),Bash(git switch *),Bash(git merge origin/main),Bash(git add *),Bash(git commit *),Bash(git push *),Bash(uv run python -m plant.contract),Bash(npm --prefix web run *),Read(//plan/**),Edit(//workspace/LEARNING.md)" ;;
   codex:read) run codex exec ${MODEL:+--model $MODEL} --sandbox read-only - ;;
   *) echo "Unknown combination: $AGENT ${ROLE:-read}" >&2; exit 2 ;;
 esac
