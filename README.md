@@ -111,6 +111,10 @@ server, set `TEST_DATABASE_URL`.
 uv run --locked scripts/check.py
 ```
 
+What it checks is in `scripts/checks.toml`, in three parts: `--part python`, `chromium` or `webkit` runs only one.
+If the same files already passed in this computer, it says so and runs nothing: `--again` repeats it, for example to
+look for a test that fails only sometimes. GitHub always runs everything.
+
 ## Remove the rules one by one
 
 Run it after changing a rule or its tests. It removes the rules of the migrations one by one, each from a copy of the
@@ -164,7 +168,8 @@ docker compose -f performance/compose.yaml down -v
 
 ## Judge a branch like GitHub
 
-Commit first. It uses the check of `main`, and not the one of the branch:
+Commit first. It uses the check of `main`, and not the one of the branch. It also runs nothing if the same files
+already passed with that same check:
 
 ```sh
 scripts/as-github

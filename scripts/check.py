@@ -1,52 +1,40 @@
 """The single gate: your computer and GitHub run it, whoever wrote the change.
 
-Run it from the folder you want to check. With --rules it runs nothing of that folder:
-it only writes what the person accepts when they approve.
+It is the same in every project: what each one checks is in `checks.toml`, next to this file.
+Run it from the folder you want to check.
+
+--part NAME  only the checks of that part: GitHub runs each one in its own computer
+--again      also what these same files already passed in this computer
+--rules      run nothing of the folder: write what the person accepts when they approve
 """
 
+import argparse
 import ast
 import gzip
+import hashlib
 import json
 import os
 import re
 import subprocess
 import sys
+import tomllib
 import unicodedata
 from collections import Counter
 from collections.abc import Callable
 from difflib import unified_diff
 from fnmatch import fnmatch
+from functools import cache
 from pathlib import Path
+from typing import Any
 
 BASE_REF = os.environ.get("BASE_REF", "main")
 
-# Every command in the list must succeed.
-COMMANDS = {
-    "style": ["ruff format --check .", "ruff check ."],
-    "types": ["ty check"],
-    # Like python -BP, but the workers inherit it: nothing of the folder replaces a module,
-    # and no compiled copy outlives a quick change.
-    "tests": [
-        "env PYTHONSAFEPATH=1 PYTHONDONTWRITEBYTECODE=1 python -m pytest -q -n 4"
-    ],
-}
-COMMANDS["style"] += ["npm --prefix web run style"]
-COMMANDS["types"] += [
-    "python -m plant.contract --check",
-    "npm --prefix web run client",
-    "npm --prefix web run types",
-]
-# The web first: the API is tested while it serves it.
-COMMANDS["tests"].insert(0, "npm --prefix web run build")
-COMMANDS["tests"].append("npm --prefix web run tests")
-MAX_JAVASCRIPT = 150_000  # compressed bytes that the first screen loads
 # Files that judge the work, state its rules, instruct an agent or run by themselves.
 PROTECTED = """
     scripts/* *AGENTS.md *CLAUDE.md rules/* prompts/* docs/domain.md
     .github/* .githooks/* *.gitignore *.gitmodules *.ignore *.claude/* *.codex/* *.mcp.json *.vscode/* orca.yaml
     *pyproject.toml *conftest.py *pytest.* *tox.ini *setup.cfg *ruff.toml *ty.toml *uv.toml
     *package.json *.npmrc *playwright.config.* *biome.json* *tsconfig*.json *-snapshots/*
-    web/tests/plant.ts web/tests/server.py
 """
 # In a project file, a new version is not a new rule; a new name is.
 EXACT_VERSION = re.compile(r'(?<===)[\w.]+(?=")|(?<=": ")\d+\.\d+\.\d[\w.+-]*(?=")')
@@ -75,6 +63,12 @@ MAX_NOTICE = 60_000  # characters: GitHub accepts a few more in a comment
 
 type Texts = dict[str, str]
 type Kinds = dict[str, tuple[str, str]]
+
+
+@cache
+def read_config() -> dict[str, Any]:
+    """Read the one next to this file: on GitHub, the one of main and not of the branch."""
+    return tomllib.loads(Path(__file__).with_name("checks.toml").read_text("utf-8"))
 
 
 def run(*command: str) -> tuple[bool, str]:
@@ -208,7 +202,8 @@ def show_change(before: str, now: str) -> str:
 
 
 def changed_rules(name: str, before: str, now: str, kinds: tuple[str, str]) -> str:
-    is_rule = any(fnmatch(name, pattern) for pattern in PROTECTED.split())
+    protected = [*PROTECTED.split(), *read_config().get("protected", [])]
+    is_rule = any(fnmatch(name, pattern) for pattern in protected)
     # A link can put any text in the place of a rule.
     if not is_rule and kinds[1] != "link":
         return ""
@@ -270,14 +265,14 @@ def write_notice(rules: str) -> str:
     )
 
 
-def check_web() -> str:
+def check_web(folder: Path, max_javascript: int) -> str:
     """Return packages from an unofficial address, and a first screen that is too heavy."""
     problems = ""
     try:
-        lock = json.loads(Path("web/package-lock.json").read_text("utf-8"))
+        lock = json.loads((folder / "package-lock.json").read_text("utf-8"))
         packages = lock["packages"].items()
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
-        return f"web/package-lock.json cannot be read: {error!r}"
+        return f"{folder}/package-lock.json cannot be read: {error!r}"
     for place, package in packages:
         name = place.rpartition("node_modules/")[2]
         file = f"{name.rpartition('/')[2]}-{package.get('version')}.tgz"
@@ -286,34 +281,84 @@ def check_web() -> str:
         is_inside = package.get("inBundle") and place.count("node_modules/") > 1
         if name and package.get("resolved", is_inside and official) != official:
             problems += f"Not the official address: {place}\n"
-    page = Path("web/dist/index.html")
+    page = folder / "dist/index.html"
     scripts = re.findall(r'"/?([^"]+\.js)"', page.read_text()) if page.is_file() else []
     files = [(page.parent / each).read_bytes() for each in scripts]
     size = sum(len(gzip.compress(file)) for file in files)
-    if size > MAX_JAVASCRIPT:
-        problems += f"First screen: {size} bytes of JavaScript, over {MAX_JAVASCRIPT}\n"
+    if size > max_javascript:
+        problems += f"First screen: {size} bytes of JavaScript, over {max_javascript}\n"
     return problems
 
 
+def find_forgotten(parts: set[str]) -> str:
+    """Return the parts that GitHub would never run."""
+    flow = Path(".github/workflows/check.yml")
+    text = flow.read_text("utf-8") if flow.is_file() else ""
+    if "--part" not in text:
+        return ""
+    listed = " ".join(re.findall(r"part: \[([^\]]*)\]", text))
+    missing = parts - set(re.findall(r"[\w-]+", listed))
+    return f"{flow} does not run: {', '.join(sorted(missing))}" if missing else ""
+
+
+def find_mark(names: list[str]) -> Path:
+    """Return where it is noted that these files, judged like this, were accepted."""
+    guard = [Path(__file__), Path(__file__).with_name("checks.toml")]
+    facts = [sys.version, *(read_exactly(path.read_bytes()) for path in guard)]
+    outside = read_config().get("depends_on", {})
+    facts += [os.environ.get(each, "") for each in outside.get("settings", [])]
+    for name in [*outside.get("files", []), *sorted(names)]:
+        facts += [name, read_kind(name), read_now(name)]
+    # The length of each one, so that two different lists never give the same text.
+    text = "".join(f"{len(fact)}:{fact}" for fact in facts)
+    mark = hashlib.sha256(text.encode("utf-8", "surrogatepass")).hexdigest()
+    return Path(
+        run("git", "rev-parse", "--git-common-dir")[1].strip(), "accepted", mark
+    )
+
+
+def judge(files: list[str], part: str) -> dict[str, str]:
+    """Return what is wrong in each check, or nothing."""
+    config = read_config()
+    checks = [each for each in config["checks"] if part in ("", each["part"])]
+    if not checks:
+        sys.exit(f"No check in the part {part}")
+    failures = {"secrets": find_secrets(files)}
+    failures |= {each["name"]: first_failure(each["commands"]) for each in checks}
+    if web := config.get("web"):
+        failures["web"] = check_web(Path(web["folder"]), web["max_javascript"])
+    failures["parts"] = find_forgotten({each["part"] for each in config["checks"]})
+    return failures
+
+
 def main() -> None:
+    order = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    order.add_argument("--part", default="")
+    order.add_argument("--again", action="store_true")
+    order.add_argument("--rules", action="store_true")
+    asked = order.parse_args()
     ok, listing = run(
         "git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"
     )
     if not ok:
         sys.exit("Git does not answer: did you run git init?")
-    files = [name for name in listing.split("\0") if Path(name).is_file()]
+    # Also what is not a file, like a link to a folder.
+    names = [name for name in listing.split("\0") if name]
+    files = [name for name in names if Path(name).is_file()]
 
     rules = find_rules(*read_changes(files))
-    if sys.argv[1:] == ["--rules"]:
+    if asked.rules:
         print(write_notice(rules))
         print(rules, file=sys.stderr)  # the log has it whole, whatever its length
         return
     if rules:
         print(f"NOTICE for the person who approves\n{rules}")
 
-    failures = {"secrets": find_secrets(files)}
-    failures |= {name: first_failure(commands) for name, commands in COMMANDS.items()}
-    failures["web"] = check_web()
+    mark = find_mark(names)
+    if mark.exists() and not asked.again:
+        print("These same files already passed in this computer.\n\nACCEPTED")
+        return
+    failures = judge(files, asked.part)
     for name, detail in failures.items():
         # A file name may not be text.
         detail = detail.encode("utf-8", "backslashreplace").decode()
@@ -322,6 +367,9 @@ def main() -> None:
     rejected = [name for name, detail in failures.items() if detail]
     if rejected:
         sys.exit(f"\nREJECTED: {', '.join(rejected)}")
+    if not asked.part and find_mark(names) == mark:  # nothing changed while it ran
+        mark.parent.mkdir(exist_ok=True)
+        mark.touch()
     print("\nACCEPTED")
 
 
