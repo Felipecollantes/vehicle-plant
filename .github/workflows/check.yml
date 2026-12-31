@@ -6,9 +6,14 @@ on:
 permissions:
   contents: read
 jobs:
-  check:
+  # Each part of scripts/checks.toml in its own computer. The check rejects if one is missing here.
+  part:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    strategy:
+      fail-fast: false # one run says everything that is wrong
+      matrix:
+        part: [python, chromium, webkit]
     services:
       db:
         image: postgres:18.7 # the same as in compose.yaml
@@ -17,15 +22,6 @@ jobs:
         ports: ["127.0.0.1:5432:5432"]
         options: --health-cmd "pg_isready -U postgres -h 127.0.0.1" --health-interval 2s --health-retries 30
     steps:
-      # GitHub let the agent merge a PR opened by the only code owner (PR 2).
-      - name: Only the agent opens pull requests, so the owner must approve
-        env:
-          AUTHOR: ${{ github.event.pull_request.user.login }}
-        run: |
-          if [ "$AUTHOR" != "felipecollantes-agent" ]; then
-            echo "REJECTED: this pull request must be opened by felipecollantes-agent"
-            exit 1
-          fi
       - name: Proposed change
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -44,15 +40,39 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24.24.0 # the same as on your computer
-      - name: Web and its browsers
+      - name: Web
         working-directory: proposal
-        run: |
-          npm --prefix web ci
-          npm --prefix web exec -- playwright install --with-deps --only-shell chromium webkit
+        run: npm --prefix web ci
+      - name: Its browser
+        if: matrix.part != 'python'
+        working-directory: proposal
+        run: npm --prefix web exec -- playwright install --with-deps --only-shell ${{ matrix.part }}
       - name: Check
         working-directory: proposal
         env:
           BASE_REF: ${{ github.event.pull_request.base.sha }}
         run: |
           uv lock --check --refresh
-          uv run --project . --locked ../guard/scripts/check.py
+          uv run --project . --locked ../guard/scripts/check.py --part ${{ matrix.part }}
+  # The only one that the protection of main requires.
+  check:
+    needs: part
+    if: always() # a job that GitHub skips counts as good
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      # GitHub let the agent merge a PR opened by the only code owner (PR 2).
+      - name: Only the agent opens pull requests, so the owner must approve
+        env:
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+        run: |
+          if [ "$AUTHOR" != "felipecollantes-agent" ]; then
+            echo "REJECTED: this pull request must be opened by felipecollantes-agent"
+            exit 1
+          fi
+      - name: Every part is good
+        env:
+          RESULT: ${{ needs.part.result }}
+        run: |
+          echo "The parts ended with: $RESULT"
+          [ "$RESULT" = success ]
