@@ -7,8 +7,8 @@ Do the task at the end. It is the only thing requested.
 - Stay inside the folders of the task. No new dependencies or options.
 - If it grows past about 400 changed lines, without tests, documents or generated files, and the task
   does not accept that size, stop and say where it could be cut.
-- Done: `scripts/as-github` says ACCEPTED. Push and open the PR, with the task as its description
-  and, if it prints a `NOTICE`, why each change in it is needed.
+- Done: `scripts/as-github` says ACCEPTED. Push and say so, with the PR description ready: the task and,
+  if it prints a `NOTICE`, why each change in it is needed. Open the PR only when told the person said yes.
 - Finish by saying: what you did for each numbered criterion, what you decided and why,
   what you left out, and what could be removed.
 

@@ -176,7 +176,8 @@ it when they approve: `rules.yml` says it in the pull request, and a new commit 
 ## Launch the builder
 
 Runs in the box, with the database running, `claude` and the `gh` session of the agent, and a file with the task
-(here, `task.md`). It edits the current folder, pushes and opens the pull request. It stops at about 2 USD; change it with `BUDGET_USD`.
+(here, `task.md`). It edits the current folder and pushes; nobody answers it, so it does not open the pull request.
+It stops at about 2 USD; change it with `BUDGET_USD`.
 
 ```sh
 AGENT=claude ROLE=build scripts/agent prompts/build.md task.md
