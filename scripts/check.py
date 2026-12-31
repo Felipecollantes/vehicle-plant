@@ -301,11 +301,13 @@ def find_forgotten(parts: set[str]) -> str:
     return f"{flow} does not run: {', '.join(sorted(missing))}" if missing else ""
 
 
-def find_mark(files: list[str]) -> Path:
+def find_mark(names: list[str]) -> Path:
     """Return where it is noted that these files, judged like this, were accepted."""
     guard = [Path(__file__), Path(__file__).with_name("checks.toml")]
     facts = [sys.version, *(read_exactly(path.read_bytes()) for path in guard)]
-    for name in sorted(files):
+    outside = read_config().get("depends_on", {})
+    facts += [os.environ.get(each, "") for each in outside.get("settings", [])]
+    for name in [*outside.get("files", []), *sorted(names)]:
         facts += [name, read_kind(name), read_now(name)]
     # The length of each one, so that two different lists never give the same text.
     text = "".join(f"{len(fact)}:{fact}" for fact in facts)
@@ -340,7 +342,9 @@ def main() -> None:
     )
     if not ok:
         sys.exit("Git does not answer: did you run git init?")
-    files = [name for name in listing.split("\0") if Path(name).is_file()]
+    # Also what is not a file, like a link to a folder.
+    names = [name for name in listing.split("\0") if name]
+    files = [name for name in names if Path(name).is_file()]
 
     rules = find_rules(*read_changes(files))
     if asked.rules:
@@ -350,7 +354,7 @@ def main() -> None:
     if rules:
         print(f"NOTICE for the person who approves\n{rules}")
 
-    mark = find_mark(files)
+    mark = find_mark(names)
     if mark.exists() and not asked.again:
         print("These same files already passed in this computer.\n\nACCEPTED")
         return
@@ -363,7 +367,7 @@ def main() -> None:
     rejected = [name for name, detail in failures.items() if detail]
     if rejected:
         sys.exit(f"\nREJECTED: {', '.join(rejected)}")
-    if not asked.part and find_mark(files) == mark:  # nothing changed while it ran
+    if not asked.part and find_mark(names) == mark:  # nothing changed while it ran
         mark.parent.mkdir(exist_ok=True)
         mark.touch()
     print("\nACCEPTED")

@@ -4,6 +4,11 @@
 # Besides the rules that `check.py` always protects: what the browser tests run on.
 protected = ["web/tests/plant.ts", "web/tests/server.py"]
 
+# What the result also depends on and Git does not see: when it changes, the same files are checked again.
+[depends_on]
+settings = ["TEST_DATABASE_URL"]
+files = ["web/node_modules/.package-lock.json"]
+
 [[checks]]
 name = "style"
 part = "python"
