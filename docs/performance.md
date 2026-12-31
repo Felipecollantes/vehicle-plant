@@ -67,8 +67,70 @@ the three change.
 - **No `defect_open`.** With the other three, the stopped vehicles took 121 ms with eight people at once.
 - **Counting also those ready for sale, which rule 3 leaves without open defects.** 135 ms with eight people. With
   `random_page_cost = 1.1`, 49 ms: too close to the limit.
+- **An index of the open defects that also has their `id`** (`defect (vehicle_id) include (id)`), so that the summary
+  finds the oldest without reading the table. In a trial with JIT on, for eight people and as the middle of five rounds, the summary went from 22.2 to
+  18.8 ms just loaded, from 26.4 to 20.7 after cleaning and from 56.9 to 53.8 in the bloated state; without JIT, from
+  30.9 to 28.9 there. The gain is small, it did not keep the bloated state under the limit by itself, and it needs a
+  migration and 408 kB instead of 296. Its cost when writing was not measured.
+- **Writing the summary in other ways:** grouping the defects before joining them, or not sharing one list of vehicles
+  between its two parts. Same answer, and not faster.
 - **Splitting `audit_log` in parts.** The PostgreSQL guide suggests it when a table exceeds the memory of the server.
   This one does not, and the history already takes 2 ms. To be reviewed if old events have to be deleted.
+
+## The summary of the line
+
+`GET /api/line` reads every unfinished vehicle and every open defect. Measured on 2026-12-30 with a million vehicles
+(10,491 unfinished, 2,691 stopped), on a server that is not the one of the tables above and not at the same moment, so
+do not compare the numbers with those: PostgreSQL 18.7, `shared_buffers` 128 MB, `work_mem` 4 MB, 10 processors shared
+with other work, load between 2 and 5.
+
+**The API does not compile its queries** (`jit = off`, in `src/plant/database.py`; `performance/measure.py` uses the
+same setting). PostgreSQL compiles a query when it expects it to be expensive, and the summary crossed that line when
+the tables had many dead rows: compiling took 13 to 16 ms of a query that is over in about 20.
+
+The time that 95 of every 100 runs do not exceed, as the middle of five rounds, and the slowest round in parentheses:
+
+| State of the data | 1 | 8 | 1, with JIT | 8, with JIT |
+|---|---|---|---|---|
+| Just loaded | 13.6 ms (21.6) | 24.5 ms (28.3) | no JIT in its plan | no JIT in its plan |
+| Mixed | 15.4 ms (15.4) | 30.3 ms (34.8) | 30.4 ms (36.6) | 58.7 ms (78.7) |
+| Bloated, the worst | 15.9 ms (18.2) | 30.3 ms (36.5) | 28.6 ms (34.0) | 61.2 ms (85.7) |
+
+Both of the last two have PostgreSQL's cleaning (autovacuum) switched off:
+
+- **Mixed:** about 213,000 dead rows in `vehicle`, left by timing "Advance a vehicle", which undoes each run; then 5,000
+  defects opened and 5,000 resolved, which leaves more than twice as many stopped vehicles.
+- **Bloated:** after that, `vehicle` rewritten without dead rows, and then 201,096 changes of vehicles undone.
+  `vehicle_unfinished` grows to 6 MB. With the default settings, autovacuum starts at about this many dead rows.
+
+The plans use `vehicle_unfinished` and `defect_open`, and read no whole table.
+
+The other queries, on the data just loaded, in the same run and also without JIT:
+
+| | 1 | 8 |
+|---|---|---|
+| Stopped vehicles by station | 1.5 ms | 3.5 ms |
+| First page of vehicles | 1.6 ms | 4.5 ms |
+| First page of stopped vehicles | 1.8 ms | 4.6 ms |
+| History of a vehicle | 1.3 ms | 2.3 ms |
+| Defects of a vehicle | 0.4 ms | 1.9 ms |
+| Advance a vehicle | 0.4 ms | 1.8 ms |
+
+**Is the limit always met?** Not shown. With the final code, none of 44 rounds of the summary with no tests of ours
+running went over 50 ms; the highest took 46.5 ms, in the first 30 seconds after loading. In 11 of them we checked that
+nobody else was at work on the server: 28.4 at most. With the Python tests running in one process against the same
+server, in five rounds, 38.6 at most. In the only round with six copies of the tests at once (paused one by one as it
+ran) and a load of 8.7 to 10.7, the summary took **51.0 ms** for eight people, against 21.4 and 21.3 in the quiet rounds
+before and after. So a busy computer can take it over the limit.
+
+**The slow runs.** Earlier the same day, on data just loaded and with JIT on, some runs of the summary took 56.2 ms for
+one person and 52.1, 59.7 and 69.3 ms for eight. Their plans had no JIT. A busy computer may be the cause, but it is not
+proved: there the other queries grew more (stopped vehicles by station up to 19.8 ms and advancing up to 6.1 ms for
+eight, against 5.3 and 2.1 with the six copies), and that trial was cut after one round.
+
+`README.md` repeats one run on data just loaded, the summary and the other queries, with the server of
+`performance/compose.yaml`. The mixed and bloated states, the rounds, the columns with JIT and the runs with tests were
+trials made apart, with scripts that are not in the repository.
 
 ## The API
 

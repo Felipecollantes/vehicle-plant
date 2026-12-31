@@ -1,7 +1,7 @@
 A vehicle assembly plant: vehicles move from station to station, and none advances with an open defect. For now it is a
-PostgreSQL database, an API that creates vehicles, marks their steps, moves them and keeps their defects, a simulator that takes
-vehicles through the whole plant, and a web in Spanish and English that lists the vehicles; the monitor of the line has
-no data yet. `docs/domain.md` says which rules are already enforced
+PostgreSQL database, an API that creates vehicles, marks their steps, moves them, keeps their defects and summarises the
+line, a simulator that takes vehicles through the whole plant, and a web in Spanish and English that lists the vehicles;
+the screen of the monitor of the line is not built yet. `docs/domain.md` says which rules are already enforced
 and which are pending; `docs/errors.md`, every error that the API can answer with.
 [docs/architecture.md](docs/architecture.md) shows the main parts, what exists and what is planned, and why.
 

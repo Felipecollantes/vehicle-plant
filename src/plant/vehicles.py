@@ -26,6 +26,8 @@ type Destination = Literal[
     "on_hold",
     "scrapped",
 ]
+# Every status of a vehicle.
+Status = Literal["planned"] | Destination
 
 # Without control characters: PostgreSQL rejects some, and a log could be forged.
 Text = Annotated[
@@ -43,12 +45,14 @@ Number = Annotated[
 ]
 Id = Annotated[int, Path(ge=1, le=LAST_ID)]
 
-# The definition of docs/domain.md, written like the index `vehicle_unfinished`: that
-# lets PostgreSQL skip the finished vehicles.
+# Written like the index `vehicle_unfinished`: that lets PostgreSQL skip the finished
+# vehicles.
+UNFINISHED = sql.SQL("status not in ('ready_for_sale', 'scrapped')")
+# The definition of docs/domain.md.
 STOPPED = sql.SQL(
-    "status not in ('ready_for_sale', 'scrapped') and exists ("
+    "{unfinished} and exists ("
     " select from defect where vehicle_id = vehicle.id and defect.status = 'open')"
-)
+).format(unfinished=UNFINISHED)
 SELECT = sql.SQL(
     "select id, number, model, manual_version, status, station, visit,"
     " {stopped} as stopped from vehicle"
@@ -90,7 +94,7 @@ class VehicleOut(BaseModel):
     number: str
     model: str
     manual_version: str
-    status: Literal["planned"] | Destination
+    status: Status
     station: int
     # How many times it has entered a station: marks of other visits do not count.
     visit: int

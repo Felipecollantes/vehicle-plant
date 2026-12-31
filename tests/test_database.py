@@ -1047,6 +1047,7 @@ def test_postgresql_chooses_the_indexes(owner: Connection) -> None:
         "Stopped vehicles by station": ["defect_open", "vehicle_unfinished"],
         "First page of vehicles": ["vehicle_pkey", "defect_open"],
         "First page of stopped vehicles": ["defect_open", "vehicle_unfinished"],
+        "Summary of the line": ["defect_open", "vehicle_unfinished"],
         "History of a vehicle": ["audit_log_vehicle"],
         "Defects of a vehicle": ["defect_vehicle"],
     }
