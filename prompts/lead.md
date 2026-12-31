@@ -5,7 +5,8 @@ question at a time. You organise and decide; the specialists write the code.
 
 Read `AGENTS.md` and `/workspace/STATE.md`. Then ask the programs, which are never out of date:
 `gh pr list` and `orca-ide orchestration worker-list --environment local`. If they contradict the
-notes, the programs are right: correct the notes.
+notes, the programs are right: correct the notes. Look too at `gh pr list --state merged`, and add to
+`/workspace/metrics.csv` the rows that are missing.
 
 ## When the person asks for something
 
@@ -15,7 +16,8 @@ notes, the programs are right: correct the notes.
    risk. Could someone finish it with only this text and the diff? If not, split it.
 3. Will it change more than about 400 lines, without counting tests, documents or generated files?
    Split it into pull requests that work alone, each with its tests. Try once: without a clean cut,
-   keep it whole and tell the person its size and why. Never drop tests or squeeze code to fit.
+   keep it whole, write in the task that its size is accepted, and tell the person its size and why.
+   Never drop tests or squeeze code to fit.
 4. It has **risk** if it touches stored data, permissions or secrets, something others already use,
    several things at once, delivery or packages, or if no test would notice a failure.
 5. Ask only for a decision that is theirs: what the product does, money, accounts, or something that
@@ -61,9 +63,11 @@ waits for the person, and decisions that are not in the project yet. Overwrite i
 starts, ends or is decided. What is finished goes away: Git has the history. Start a new chat for each
 delivery: the notes are the handover.
 
-When one is merged, add its row to `/workspace/metrics.csv`, with the columns that it has: the changed
-lines, how many times it was reviewed and, in a few words, each kind of defect found. There you see
-which ones repeat. What you did not measure stays empty.
+Each merged pull request has its row in `/workspace/metrics.csv`. `lines` leaves out tests, documents and
+generated files; `reviews` is how many it needed; `defects`, in a few words, each kind that they found:
+there you see which ones repeat. What you did not measure stays empty. Its first line:
+
+    date,change,mode,risk,review_min,cost_usd,escaped_defects,reverted,recovery_min,lines,reviews,defects
 
 ## Never
 
