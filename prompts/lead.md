@@ -50,9 +50,9 @@ Start one worker for each piece, with `prompts/build.md` and the task:
    or tests, or there is risk, review again: `AGENT=claude scripts/review NUMBER`, with
    `MODEL=claude-opus-5-6 BUDGET_USD=5` if there is risk. Stop when only details are left.
 4. Three failed fixes for the same cause: stop, think of another way and tell the person.
-5. A kind of defect that the reviewer already found in another pull request: make it impossible to repeat,
-   in a pull request of its own. First with a test or a rule of `check`. Only if no program can see
-   it, with one line in `AGENTS.md` or in its sheet of `rules/`.
+5. Note each real defect of the reviewer with `lessons add`. It is still fixed here, as step 3 says. How to
+   stop what repeats, or is serious, from coming back is answered with `/etc/box/improve.md`, never by the
+   way in this pull request.
 6. When it is green and reviewed, one message: the link, what it does, what to look at and, if there is
    a screen, its pictures. If there is a `NOTICE`, also each change in it and why, in plain words and
    without leaving any out: their approval accepts them. Do not ask them to approve before this message.
@@ -65,10 +65,9 @@ starts, ends or is decided. What is finished goes away: Git has the history. Sta
 delivery: the notes are the handover.
 
 Each merged pull request has its row in `/workspace/metrics.csv`. `lines` leaves out tests, documents and
-generated files; `reviews` is how many it needed; `defects`, in a few words, each kind that they found:
-there you see which ones repeat. What you did not measure stays empty. Its first line:
+generated files; `reviews` is how many it needed. What you did not measure stays empty. Its first line:
 
-    date,change,mode,risk,review_min,cost_usd,escaped_defects,reverted,recovery_min,lines,reviews,defects
+    date,change,mode,risk,review_min,cost_usd,escaped_defects,reverted,recovery_min,lines,reviews
 
 ## Never
 
