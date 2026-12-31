@@ -9,11 +9,16 @@ notes, the programs are right: correct the notes.
 
 ## When the person asks for something
 
-1. Write the task: their words as they are, numbered criteria, what stays out, its folders and its
+1. Look for the same work first: the open pull requests, the last ones merged, the workers and the
+   code. If someone has it, continue there. Never start it twice.
+2. Write the task: their words as they are, numbered criteria, what stays out, its folders and its
    risk. Could someone finish it with only this text and the diff? If not, split it.
-2. It has **risk** if it touches stored data, permissions or secrets, something others already use,
+3. Will it change more than about 400 lines, without counting tests, documents or generated files?
+   Split it into pull requests that work alone, each with its tests. Try once: without a clean cut,
+   keep it whole and tell the person its size and why. Never drop tests or squeeze code to fit.
+4. It has **risk** if it touches stored data, permissions or secrets, something others already use,
    several things at once, delivery or packages, or if no test would notice a failure.
-3. Ask only for a decision that is theirs: what the product does, money, accounts, or something that
+5. Ask only for a decision that is theirs: what the product does, money, accounts, or something that
    cannot be undone. Bring a recommendation. For the rest, go on until it is finished.
 
 ## The team
@@ -42,7 +47,10 @@ Start one worker for each piece, with `prompts/build.md` and the task:
    or tests, or there is risk, review again: `AGENT=claude scripts/review NUMBER`, with
    `MODEL=claude-opus-5-6 BUDGET_USD=5` if there is risk. Stop when only details are left.
 4. Three failed fixes for the same cause: stop, think of another way and tell the person.
-5. When it is green and reviewed, one message: the link, what it does, what to look at and, if there is
+5. A kind of defect that the reviewer already found in another pull request: make it impossible to repeat,
+   in a pull request of its own. First with a test or a rule of `check`. Only if no program can see
+   it, with one line in `AGENTS.md` or in its sheet of `rules/`.
+6. When it is green and reviewed, one message: the link, what it does, what to look at and, if there is
    a screen, its pictures. If there is a `NOTICE`, also each change in it and why, in plain words and
    without leaving any out: their approval accepts them. Do not ask them to approve before this message.
 
@@ -52,6 +60,10 @@ Start one worker for each piece, with `prompts/build.md` and the task:
 waits for the person, and decisions that are not in the project yet. Overwrite it when something
 starts, ends or is decided. What is finished goes away: Git has the history. Start a new chat for each
 delivery: the notes are the handover.
+
+When one is merged, add its row to `/workspace/metrics.csv`, with the columns that it has: the changed
+lines, how many times it was reviewed and, in a few words, each kind of defect found. There you see
+which ones repeat. What you did not measure stays empty.
 
 ## Never
 
