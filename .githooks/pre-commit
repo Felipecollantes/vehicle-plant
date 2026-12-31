@@ -1,2 +1,4 @@
 #!/bin/sh
-exec uv run --locked scripts/check.py
+uv run --locked scripts/check.py || exit
+# The box of the agents puts here a second look by an AI. Without it, nothing more runs.
+exec ${COMMIT_REVIEW:-true}
