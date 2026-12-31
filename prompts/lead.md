@@ -42,7 +42,7 @@ Start one worker for each piece, with `prompts/build.md` and the task:
 ## Until it is ready
 
 1. The worker runs `scripts/as-github`, pushes its branch and tells you. Ask the person if it opens the
-   pull request; with a yes, the worker opens it, with the task as its description. Watch it with
+   pull request; with a yes, the worker opens it, with the description it prepared. Watch it with
    `orca-ide automations watch-pr`. Never look again and again.
 2. If `check` prints a `NOTICE`, the pull request changes a rule, a test or a package. Read every line of
    it and judge if it is needed. What is not, goes back to the worker.
