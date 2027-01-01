@@ -32,7 +32,8 @@ BASE_REF = os.environ.get("BASE_REF", "main")
 # Files that judge the work, state its rules, instruct an agent or run by themselves.
 PROTECTED = """
     scripts/* *AGENTS.md *CLAUDE.md rules/* prompts/* docs/domain.md
-    .github/* .githooks/* *.gitignore *.gitmodules *.ignore *.claude/* *.codex/* *.mcp.json *.vscode/* orca.yaml
+    .github/* .githooks/* *.gitignore *.gitmodules *.ignore *.claude/* *.codex/* *.mcp.json *.vscode/*
+    orca.yaml .workfactory.toml
     *pyproject.toml *conftest.py *pytest.* *tox.ini *setup.cfg *ruff.toml *ty.toml *uv.toml
     *package.json *.npmrc *playwright.config.* *biome.json* *tsconfig*.json *-snapshots/*
 """
