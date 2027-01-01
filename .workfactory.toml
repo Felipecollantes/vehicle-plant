@@ -1,0 +1,6 @@
+# What this project has from workfactory. `factory update` brings what is new and changes the version.
+version = "3a97f66f920033f29b9f34aa4a0bff6dca3a191b"
+name = "vehicle-plant"
+owner = "Felipecollantes"
+agent = "felipecollantes-agent"
+sheets = ["fastapi", "postgres", "react"]
