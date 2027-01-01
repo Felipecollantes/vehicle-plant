@@ -1,5 +1,5 @@
 # What this project has from workfactory. `factory update` brings what is new and changes the version.
-version = "3a97f66f920033f29b9f34aa4a0bff6dca3a191b"
+version = "564ed0f2e06f7024d61ec746908c39bfd55dfe6a"
 name = "vehicle-plant"
 owner = "Felipecollantes"
 agent = "felipecollantes-agent"

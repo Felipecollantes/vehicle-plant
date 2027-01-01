@@ -4,6 +4,15 @@ Commands: `npm run style | types | build | tests`, all inside check.
 Sources (2026-12-29): react.dev/reference/rules, react.dev/learn/you-might-not-need-an-effect,
 react.dev/learn/react-compiler, react.dev/reference/react/useActionState, biomejs.dev/linter/domains.
 
+## Before using what the project does not use yet
+Your memory may be of an older version. Read first how the installed one does it. If it disagrees with this sheet or
+with the code of the project, they win. A guide does not decide to add a package.
+- TanStack Router: `web/node_modules/@tanstack/router-core/skills/router-core/SKILL.md`, its official guide. Its table
+  says which other file to open: only the one of your task.
+- React: react.dev/llms.txt lists the pages, and with `.md` at the end each one is plain text.
+- TanStack Query: the same, with tanstack.com/query/latest/llms.txt.
+- Tailwind 4: tailwindcss.com/docs. Playwright: playwright.dev/docs.
+
 ## Check already rejects
 `useEffect`, `useMemo` and `useCallback`; hooks inside an `if`; a component defined inside
 another; a function over 80 lines; `key={index}`; a direct `fetch(`; `any` and `!`; raw HTML; a clickable `div`;
