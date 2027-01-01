@@ -1,6 +1,6 @@
 # Performance with a high load
 
-The limit: 95 of every 100 runs of a screen query take less than 50 ms. `README.md` says how to repeat this.
+The limit: 95 of every 100 runs of a screen query take less than 50 ms.
 
 ## The data
 
