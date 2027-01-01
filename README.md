@@ -3,8 +3,8 @@ PostgreSQL database, an API that creates vehicles, marks their steps, moves them
 line, a simulator that takes vehicles through the whole plant, and a web in Spanish and English that lists the vehicles.
 
 Not built yet: in the web, the data of the screen of the monitor of the line (the screen is there, empty), marking steps,
-reporting defects and releasing vehicles; the agent that will investigate problems; and the rules that `docs/domain.md`
-marks as pending.
+moving vehicles (releasing is one of those moves), and opening and resolving defects; the agent that will investigate
+problems; and the rules that `docs/domain.md` marks as pending.
 
 `docs/domain.md` says which rules are already enforced and which are pending; `docs/errors.md`, every error that the API
 can answer with. [docs/architecture.md](docs/architecture.md) shows the main parts that exist, and why.
