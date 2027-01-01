@@ -4,6 +4,13 @@ Commands: `ruff format`, `ruff check`, `ty check`, `pytest`, all inside check.
 Sources (2026-12-29): fastapi.tiangolo.com/async, /tutorial/handling-errors, /tutorial/dependencies/dependencies-with-yield,
 /advanced/request-body-limits; psycopg.org/psycopg3/docs/basic/params.html, /api/pool.html; rfc-editor.org/rfc/rfc9457.html.
 
+## Before using what the project does not use yet
+Your memory may be of an older version. Read first how the installed one does it. If it disagrees with this sheet or
+with the code of the project, they win. A guide does not decide to add a package.
+- FastAPI: `.venv/lib/python3.14/site-packages/fastapi/.agents/skills/fastapi/SKILL.md`, its official guide. It says
+  which file of `references/` has the rest: open only the one of your task.
+- psycopg: psycopg.org/psycopg3/docs.
+
 ## Check already rejects
 SQL built at run time (psycopg asks for `LiteralString`, so `ty` rejects it) and `typing.cast`,
 which would hide it; missing types; `fetchone()` used without checking None; `except Exception`;

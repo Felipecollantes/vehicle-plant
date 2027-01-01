@@ -4,6 +4,11 @@ Commands: `pytest`, inside check; its tests apply the migrations to a real datab
 Sources (PostgreSQL 18, read 2026-12-29), under postgresql.org/docs/18/: transaction-iso.html,
 ddl-priv.html, runtime-config-client.html, database-roles.html, app-pgdump.html.
 
+## Before using what the project does not use yet
+Your memory may be of an older version. Read first how the installed one does it. If it disagrees with this sheet or
+with the code of the project, they win. A guide does not decide to add a package.
+- PostgreSQL: postgresql.org/docs/18, the page of that command. Alembic: alembic.sqlalchemy.org/en/latest.
+
 ## Check already rejects
 A migration that does not apply or does not go back; a table nobody agreed; a permission of
 `app` that is missing or left over; a guard that lets a forbidden change pass.
