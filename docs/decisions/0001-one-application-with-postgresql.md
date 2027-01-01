@@ -1,6 +1,6 @@
 # 1. One application with PostgreSQL
 
-Status: accepted, 2026-12-29. The database and the first part of the application exist.
+Status: accepted, 2026-12-29.
 
 ## What forces the decision
 

@@ -1,8 +1,6 @@
 # 2. The database enforces the main rules
 
-Status: accepted, 2026-12-29. The rules in the database exist, except rule 7 of
-[domain.md](../domain.md), and the API translates the
-ones that its routes can break.
+Status: accepted, 2026-12-29.
 
 ## What forces the decision
 
